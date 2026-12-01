@@ -2,7 +2,7 @@
 
 Visor 3D de pistas con bajada en primera persona. Un único `index.html` (Three.js por CDN), sin compilación.
 
-- Publicación: web estática (Vercel, preset "Other", sin comando de build).
+- Web: https://sierra-nevada-3d-mu.vercel.app (Vercel; cada push a `main` despliega).
 - Local: `python3 -m http.server` y abrir http://localhost:8000
 - Historial en `CHANGELOG.md`; comprobaciones en `REGRESION.md`.
 
