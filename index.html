@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sierra Nevada 3D · Visor de pistas (Fase 2)</title>
+<link rel="icon" href="data:,">
+<style>
+  :root{
+    --bg:#07111f; --panel:rgba(9,20,36,.84); --line:rgba(160,200,255,.18);
+    --txt:#eef5ff; --muted:#9fb3cc; --accent:#35c3ff;
+    --verde:#27c46b; --azul:#2f86ff; --roja:#f0473e; --negra:#15161a; --sin:#a7adb8;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
+    font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  canvas.gl{position:fixed;inset:0;display:block;touch-action:none}
+  .hidden{display:none!important}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 12px 40px rgba(0,0,0,.35)}
+  button{font:inherit;color:var(--txt);background:rgba(255,255,255,.07);border:1px solid var(--line);
+    border-radius:10px;padding:9px 14px;cursor:pointer}
+  button:hover{background:rgba(255,255,255,.15)}
+  button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  button.primary{background:linear-gradient(135deg,#1597ff,#35d0ff);border:0;color:#03121f;font-weight:700}
+  button.on{background:var(--accent);color:#03121f;border-color:var(--accent);font-weight:700}
+  h1{font-size:17px;letter-spacing:.02em} h1 span{color:var(--accent)}
+  h3{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:14px 0 8px}
+  .dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;border:1px solid rgba(255,255,255,.6)}
+  .verde{background:var(--verde)} .azul{background:var(--azul)} .roja{background:var(--roja)} .negra{background:var(--negra)} .sin{background:var(--sin)}
+
+  /* ---------- Panel lateral ---------- */
+  #side{position:fixed;top:12px;left:12px;bottom:12px;width:310px;display:flex;flex-direction:column;padding:16px;z-index:5}
+  #sideHead{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  #sideBody{overflow:auto;min-height:0}
+  #toggleSide{display:none;padding:5px 10px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px}
+  .chip{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:99px;font-size:12px}
+  .chip[aria-pressed="false"]{opacity:.4}
+  input[type=search]{width:100%;margin-bottom:8px;padding:9px;border-radius:10px;background:#0d1d33;color:var(--txt);border:1px solid var(--line);font:inherit}
+  select{width:100%;margin-top:8px;padding:9px;border-radius:10px;background:#0d1d33;color:var(--txt);border:1px solid var(--line);font:inherit}
+  .item{display:flex;width:100%;align-items:center;gap:10px;text-align:left;margin-bottom:6px}
+  .item small{display:block;color:var(--muted);font-size:11px}
+  .item.sel{border-color:var(--accent);background:rgba(53,195,255,.18)}
+  .pois{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .pois button{font-size:12px;text-align:left;padding:7px 9px}
+  .pois small{display:block;color:var(--muted)}
+  .note{font-size:11px;color:var(--muted);margin-top:12px}
+
+  /* ---------- Ficha inferior ---------- */
+  #card{position:fixed;left:334px;right:12px;bottom:12px;max-width:820px;margin:0 auto;padding:16px;z-index:6}
+  #cardHead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  #cardHead h2{font-size:19px} #cardHead small{color:var(--muted);display:block}
+  #cardClose{margin-left:auto;padding:4px 11px}
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px}
+  .metric{background:rgba(255,255,255,.06);border-radius:10px;padding:8px 10px}
+  .metric label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+  .metric b{font-size:18px;font-variant-numeric:tabular-nums}
+  #cardFoot{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:12px}
+  #cardSource{font-size:11px;color:var(--muted)}
+  #btnRide{font-size:16px;padding:12px 28px;white-space:nowrap}
+
+  /* ---------- Etiquetas 3D ---------- */
+  #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+  .lbl{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;white-space:nowrap;font-size:11px;
+    padding:4px 8px;border-radius:99px;background:rgba(6,15,28,.82);border:1px solid var(--line);display:flex;gap:6px;align-items:center}
+  .lbl.poi{background:rgba(255,255,255,.93);color:#0a1a2e;border-radius:8px;font-weight:600}
+  .lbl.poi:hover{background:#fff}
+
+  /* ---------- HUD de bajada ---------- */
+  #hudTitle{position:fixed;top:12px;left:12px;padding:10px 14px;z-index:5;display:flex;gap:10px;align-items:center}
+  #hudTitle small{color:var(--muted);display:block}
+  #mini{position:fixed;top:12px;right:12px;width:250px;padding:12px;z-index:5}
+  #miniMap{width:100%;height:150px;display:block}
+  #bar{display:flex;gap:2px;height:8px;margin:8px 0 6px;position:relative}
+  #bar i{display:block;height:100%;background:rgba(255,255,255,.18);border-radius:3px;overflow:hidden}
+  #bar i b{display:block;height:100%;background:var(--accent);width:0}
+  #segName{font-weight:700} #segInfo{font-size:11px;color:var(--muted)}
+  #bottomHud{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:5;
+    width:min(760px,calc(100% - 24px));padding:12px;display:flex;flex-direction:column;gap:10px}
+  #telemetry{display:grid;grid-template-columns:repeat(5,1fr);text-align:center}
+  #telemetry div+div{border-left:1px solid var(--line)}
+  #telemetry label{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+  #telemetry b{font-size:24px;font-variant-numeric:tabular-nums} #telemetry em{font-style:normal;font-size:12px;color:var(--muted);margin-left:2px}
+  #controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+
+  /* ---------- Modales ---------- */
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;z-index:20;background:rgba(3,10,20,.45)}
+  .modal{width:min(460px,100%);padding:26px;text-align:center;max-height:100%;overflow:auto}
+  .modal h2{font-size:26px;margin-bottom:4px} .modal p{color:var(--muted);margin-bottom:18px}
+  .modal .metrics{grid-template-columns:1fr 1fr;margin-bottom:18px;text-align:left}
+  .modal .actions{display:flex;flex-direction:column;gap:8px}
+  #loading{background:var(--bg);z-index:30;flex-direction:column;gap:8px;text-align:center}
+
+  #dataDlg{z-index:25}
+  #dataStatus{min-height:3em;font-size:13px;margin:12px 0;text-align:left;white-space:pre-line}
+  #dataDlg a{color:var(--accent)} #dataDlg .help{font-size:12px;text-align:left;margin:12px 0 0}
+  button:disabled{opacity:.4;cursor:default}
+  #attrib{font-size:10px;color:var(--muted);margin-top:8px} #attrib a{color:inherit}
+
+  /* ---------- Móvil ---------- */
+  @media (max-width:760px){
+    #side{right:12px;width:auto;bottom:auto;max-height:46vh;padding:12px}
+    #side.collapsed #sideBody{display:none}
+    #toggleSide{display:block}
+    #card{left:8px;right:8px;bottom:8px;padding:12px;max-height:48vh;overflow:auto}
+    .metrics{grid-template-columns:repeat(3,1fr)} .metric b{font-size:15px}
+    .modal .metrics{grid-template-columns:1fr 1fr}
+    #cardFoot{flex-direction:column;align-items:stretch}
+    #hudTitle{max-width:calc(100% - 190px)}
+    #mini{width:158px;padding:8px} #miniMap{height:90px}
+    #telemetry b{font-size:17px} #telemetry label{font-size:9px}
+    #controls button{padding:8px 9px} #controls{gap:5px}
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+
+<div id="loading" class="overlay"><h1>Sierra <span>Nevada</span> 3D</h1><div id="loadMsg">Cargando la montaña…</div></div>
+<div id="labels"></div>
+
+<!-- Panel de selección -->
+<aside id="side" class="panel hidden" aria-label="Pistas">
+  <div id="sideHead"><h1>Sierra <span>Nevada</span> 3D</h1><button id="toggleSide" aria-expanded="true">Ocultar</button></div>
+  <div id="sideBody">
+    <h3>Dificultad</h3><div class="chips" id="diffChips"></div>
+    <select id="sectorSel" aria-label="Filtrar por sector"></select>
+    <h3>Pistas (<span id="count"></span>)</h3><input type="search" id="search" placeholder="Buscar pista…" aria-label="Buscar pista"><div id="list"></div>
+    <h3>Puntos de referencia</h3><div class="pois" id="poiList"></div>
+    <div class="chips" style="margin-top:12px"><button id="btnLabels" class="chip" aria-pressed="true">Etiquetas</button><button id="btnLifts" class="chip" aria-pressed="true">Remontes</button><button id="btnOverview" class="chip">Vista general</button><button id="btnData" class="chip">Datos del mapa</button></div>
+    <p class="note" id="mapNote"></p><p id="attrib"></p>
+  </div>
+</aside>
+
+<!-- Ficha de pista -->
+<section id="card" class="panel hidden" aria-live="polite">
+  <div id="cardHead"><span class="dot" id="cardDot"></span><div><h2 id="cardName"></h2><small id="cardSector"></small></div><button id="cardClose" aria-label="Cerrar ficha">✕</button></div>
+  <div class="metrics" id="cardMetrics"></div>
+  <div id="cardFoot"><span id="cardSource"></span><button id="btnRide" class="primary">▶ Bajar pista</button></div>
+</section>
+
+<!-- HUD de bajada -->
+<div id="hud" class="hidden">
+  <div id="hudTitle" class="panel"><span class="dot" id="hudDot"></span><div><b id="hudName"></b><small id="hudState"></small></div></div>
+  <div id="mini" class="panel">
+    <canvas id="miniMap"></canvas><div id="bar"></div>
+    <div id="segName"></div><div id="segInfo"></div>
+  </div>
+  <div id="bottomHud" class="panel">
+    <div id="telemetry">
+      <div><label>Altitud</label><b id="tAlt"></b><em>m</em></div>
+      <div><label>Distancia</label><b id="tDist"></b><em>m</em></div>
+      <div><label>Pendiente</label><b id="tSlope"></b><em>%</em></div>
+      <div><label>Velocidad</label><b id="tSpeed"></b><em>km/h</em></div>
+      <div><label>Tiempo</label><b id="tTime"></b></div>
+    </div>
+    <div id="controls">
+      <button id="btnPause" class="primary">⏸ Pausar</button>
+      <button id="btn1x">1x</button><button id="btn2x">2x</button><button id="btn5x">5x</button><button id="btn10x">10x</button>
+      <button id="btnCam">Cámara: casco</button>
+      <button id="btnExit">✕ Salir</button>
+    </div>
+  </div>
+</div>
+
+<!-- Menú principal -->
+<div id="menu" class="overlay hidden">
+  <div class="panel modal">
+    <h2>Sierra <span style="color:var(--accent)">Nevada</span> 3D</h2>
+    <p>Explora la montaña, elige una pista y bájala en primera persona.</p>
+    <div class="actions"><button class="primary" id="btnStart">Explorar la estación</button><button id="btnMenuData">Cargar relieve y pistas reales</button></div>
+    <p id="menuMode" style="margin:14px 0 0;font-size:12px"></p>
+  </div>
+</div>
+
+<!-- Datos del mapa -->
+<div id="dataDlg" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="dataTitle">
+  <div class="panel modal">
+    <h2 id="dataTitle">Datos del mapa</h2>
+    <div id="dataStatus" aria-live="polite"></div>
+    <div class="actions">
+      <button class="primary" id="btnDownload">Descargar relieve y pistas reales</button>
+      <button id="btnImport">Importar archivo (.json / .geojson)</button>
+      <button id="btnExport" disabled>Guardar paquete de datos</button>
+      <button id="btnSchema">Usar modelo esquemático</button>
+      <button id="btnDataClose">Cerrar</button>
+    </div>
+    <input type="file" id="fileInput" accept=".json,.geojson,application/json" hidden>
+    <p class="help">Si falla la descarga de pistas: <a id="turboLink" target="_blank" rel="noopener">abre la consulta en overpass turbo</a>, pulsa «Ejecutar», exporta los datos como GeoJSON y usa «Importar archivo».</p>
+  </div>
+</div>
+
+<!-- Resumen -->
+<div id="summary" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="sumTitle">
+  <div class="panel modal">
+    <h2 id="sumTitle">¡Bajada completada!</h2><p id="sumName"></p>
+    <div class="metrics" id="sumMetrics"></div>
+    <div class="actions">
+      <button class="primary" id="btnRepeat">↻ Repetir bajada</button>
+      <button id="btnChange">Cambiar de pista</button>
+      <button id="btnMenu">Menú principal</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Aviso si no se puede cargar Three.js (sin conexión o CDN bloqueado).
+  setTimeout(() => { if (!window.__snReady) document.getElementById('loadMsg').textContent =
+    'No se ha podido cargar. Comprueba la conexión (Three.js se descarga de jsDelivr) y que el navegador admite WebGL.'; }, 12000);
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* =====================================================================
+   1. DATOS
+   Unidades del mundo "real": metros. x = este, z = sur, alt = cota.
+   length / drop: official=true → plano de pistas 2023-24 de la estación.
+   El resto (trazado, tramos, pendiente máx., algunas cotas) es ilustrativo.
+   ===================================================================== */
+const DIFF = {
+  verde:{label:'Verde', color:0x27c46b, css:'#27c46b'},
+  azul: {label:'Azul',  color:0x2f86ff, css:'#2f86ff'},
+  roja: {label:'Roja',  color:0xf0473e, css:'#f0473e'},
+  negra:{label:'Negra', color:0x15161a, css:'#15161a'},
+  sin:  {label:'Sin clasificar', color:0xa7adb8, css:'#a7adb8'}
+};
+
+const PISTES = [
+  { id:'aguila', name:'El Águila', sector:'Veleta', diff:'roja', top:3252, length:6329, drop:1152, maxSlope:36, official:true, turns:4,
+    way:[[2450,1500],[1500,300],[600,-800],[-900,-1500],[-2220,-1290]],
+    segments:[['Cabecera del Veleta',1.0],['Palas altas',.8],['Travesía de San Juan',.25],['Loma central',.7],['Cauchiles',.45],['Entrada a Pradollano',.2]] },
+  { id:'zayas', name:'Zayas', sector:'Veleta', diff:'azul', top:3250, length:1900, drop:374, maxSlope:28, official:false, turns:3,
+    way:[[2250,1780],[1700,1450],[1250,900]],
+    segments:[['Salida Zayas',1.0],['Bajo los Tajos',.65],['Enlace',.3]] },
+  { id:'bosque', name:'El Bosque', sector:'Borreguiles', diff:'verde', top:2705, length:600, drop:60, maxSlope:14, official:false, turns:2,
+    way:[[520,230],[300,60],[80,20]],
+    segments:[['Inicio',.6],['Curvas suaves',1.0],['Llegada a Borreguiles',.3]] },
+  { id:'rio', name:'El Río', sector:'Río Monachil', diff:'azul', top:2650, length:3258, drop:550, maxSlope:30, official:true, turns:3,
+    way:[[-60,-70],[-700,-680],[-1500,-800],[-2200,-1200]],
+    segments:[['Salida Borreguiles',.45],['Valle alto',.7],['Pala central',1.0],['Curvas del Monachil',.55],['Llegada Pradollano',.25]] },
+  { id:'maribel', name:'Maribel', sector:'Río Monachil', diff:'roja', top:2460, length:2088, drop:360, maxSlope:34, official:true, turns:3,
+    way:[[-950,-230],[-1500,-390],[-2200,-1110]],
+    segments:[['Inicio Maribel',.55],['Muro intermedio',.8],['Última pala',1.0],['Meta',.42]] },
+  { id:'tesoro', name:'Fuente del Tesoro', sector:'Loma de Dílar', diff:'negra', top:2645, length:942, drop:285, maxSlope:55, official:true, turns:2,
+    way:[[-250,720],[-560,430],[-800,150]],
+    segments:[['Cornisa',.55],['Gran pala',1.0],['Salida al Enebro',.2]] }
+];
+
+const POIS = [
+  { name:'Pico Veleta',        alt:3396, x:2800,  z:1900 },
+  { name:'Borreguiles',        alt:2645, x:0,     z:0 },
+  { name:'Pradollano',         alt:2100, x:-2290, z:-1200 },
+  { name:'Laguna de las Yeguas', alt:2900, x:900, z:1950 },
+  { name:'Hoya de la Mora',    alt:2475, x:500,   z:-1750 }
+];
+
+/* Puntos auxiliares que dan forma al macizo (no se muestran). */
+const ANCHORS = [
+  [-3900,-3100,1830],[-1200,-3100,1980],[1400,-3100,2200],[3900,-3100,2450],
+  [-3900,-900,1900],[3900,-600,2850],[-3900,1400,2150],[3900,1300,3180],
+  [-3900,3300,2300],[-1500,3300,2550],[900,3300,2950],[3900,3300,3270],
+  [-2700,-1750,2080],[-1500,1500,2520],[200,1300,2790],[2200,500,2920],
+  [1500,-1300,2540],[-1000,-2350,2160],[3200,2500,3250],[-2600,500,2220]
+];
+
+/* Copia del modelo esquemático para poder volver a él. */
+const SCHEMA = JSON.stringify({pistes:PISTES, pois:POIS});
+
+/* Para dejar el archivo 100 % autocontenido: pegar aquí un paquete exportado. */
+const EMBEDDED = null;
+
+/* =====================================================================
+   2. UTILIDADES
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+const lerp = (a,b,t) => a+(b-a)*t;
+const smooth = t => { t=clamp(t,0,1); return t*t*(3-2*t); };
+const fmt = n => Math.round(n).toLocaleString('es-ES',{useGrouping:true});
+const fmtTime = s => `${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+
+/* Escala de render: 1 unidad Three = 100 m. Vertical exagerada. */
+const SC = 0.01, BASE = 2000;
+let VE = 1.5;
+const toY = alt => (alt-BASE)*SC*VE;
+const toV = (x,alt,z) => new THREE.Vector3(x*SC, toY(alt), z*SC);
+
+/* =====================================================================
+   3. GEOMETRÍA DE PISTAS
+   Cada pista se parametriza por la distancia recorrida sobre la pendiente
+   (s, 0..length). Altitud, posición y pendiente salen de la misma tabla,
+   de modo que cámara e indicadores no pueden divergir.
+   ===================================================================== */
+const N = 600;   // muestras por pista
+
+function buildTrack(p){
+  const ds = p.length/N, nSeg = p.segments.length;
+  // Perfil relativo: interpolación suave entre los centros de cada tramo.
+  const rel = u => {
+    const f = clamp(u*nSeg-.5, 0, nSeg-1), i = Math.min(Math.floor(f), nSeg-2);
+    return lerp(p.segments[i][1], p.segments[i+1][1], smooth(f-i));
+  };
+  const r = Array.from({length:N}, (_,i) => rel((i+.5)/N));
+  const mean = r.reduce((a,b)=>a+b,0)/N, max = Math.max(...r);
+  // Se ajusta el seno de la pendiente: la media da el desnivel exacto y el pico la pendiente máxima.
+  const avgSin = p.drop/p.length, m = p.maxSlope/100, maxSin = m/Math.hypot(1,m);
+  const sin = r.map(v => avgSin + (maxSin-avgSin)*(v-mean)/(max-mean));
+
+  const alt = [p.top], plan = [0];
+  for(let i=0;i<N;i++){
+    alt.push(alt[i] - sin[i]*ds);
+    plan.push(plan[i] + Math.sqrt(1-sin[i]*sin[i])*ds);
+  }
+
+  // Trazado en planta: guía por puntos de paso + eses cuya amplitud se ajusta a la longitud real.
+  const guide = new THREE.CatmullRomCurve3(p.way.map(w=>new THREE.Vector3(w[0],0,w[1])), false, 'centripetal');
+  const M = 1200;
+  const shape = amp => {
+    const pts=[], cum=[0];
+    for(let i=0;i<=M;i++){
+      const u=i/M, c=guide.getPointAt(u), t=guide.getTangentAt(u);
+      const off = amp*Math.sin(u*Math.PI*2*p.turns)*Math.sin(u*Math.PI);
+      pts.push([c.x - t.z*off, c.z + t.x*off]);
+      if(i) cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0], pts[i][1]-pts[i-1][1]));
+    }
+    return {pts,cum};
+  };
+  let lo=0, hi=600;
+  for(let k=0;k<30;k++){ const mid=(lo+hi)/2; if(shape(mid).cum[M] < plan[N]) lo=mid; else hi=mid; }
+  const {pts,cum} = shape((lo+hi)/2);
+
+  const xz=[]; let j=0;
+  for(let i=0;i<=N;i++){
+    const target = plan[i]/plan[N]*cum[M];
+    while(j<M-1 && cum[j+1]<target) j++;
+    const t = clamp((target-cum[j])/(cum[j+1]-cum[j]||1),0,1);
+    xz.push([lerp(pts[j][0],pts[j+1][0],t), lerp(pts[j][1],pts[j+1][1],t)]);
+  }
+  return Object.assign(p, {xz, alt, sin, ds, end:p.top-p.drop});
+}
+
+/* Estado de la pista en la distancia s. */
+function sample(p, s){
+  s = clamp(s,0,p.length);
+  const f = s/p.ds, i = Math.min(Math.floor(f),N-1), t = f-i;
+  const sinS = lerp(p.sin[Math.max(i-(t<.5?1:0),0)], p.sin[Math.min(i+(t<.5?0:1),N-1)], (t+.5)%1);
+  return {
+    x: lerp(p.xz[i][0],p.xz[i+1][0],t), z: lerp(p.xz[i][1],p.xz[i+1][1],t),
+    alt: lerp(p.alt[i],p.alt[i+1],t),
+    sin: sinS, slope: sinS/Math.sqrt(1-sinS*sinS)*100
+  };
+}
+
+/* =====================================================================
+   4. TERRENO
+   Interpolación suave de cotas conocidas + ruido, "tallada" para que las
+   pistas apoyen exactamente en su perfil.
+   ===================================================================== */
+let X0, X1, Z0, Z1, GX, GZ, heights;
+function setGrid(x0,x1,z0,z1,gx,gz){ X0=x0; X1=x1; Z0=z0; Z1=z1; GX=gx; GZ=gz; heights=new Float32Array((gx+1)*(gz+1)); }
+
+function hash(x,z){ const h=Math.sin(x*127.1+z*311.7)*43758.5453; return h-Math.floor(h); }
+function noise(x,z){
+  const xi=Math.floor(x), zi=Math.floor(z), tx=smooth(x-xi), tz=smooth(z-zi);
+  return lerp(lerp(hash(xi,zi),hash(xi+1,zi),tx), lerp(hash(xi,zi+1),hash(xi+1,zi+1),tx), tz)*2-1;
+}
+function ridged(x,z){
+  let a=1,f=1/900,s=0;
+  for(let o=0;o<4;o++){ s += a*(1-Math.abs(noise(x*f+o*17,z*f-o*9))*2); a*=.48; f*=2.1; }
+  return s;
+}
+
+function buildHeights(){
+  setGrid(-3900,3900,-3100,3300,312,256);
+  const trackPts = [];
+  PISTES.forEach(p => { for(let i=0;i<=N;i+=4) trackPts.push([p.xz[i][0],p.xz[i][1],p.alt[i]]); });
+  const control = [...ANCHORS, ...POIS.map(p=>[p.x,p.z,p.alt]),
+                   ...trackPts.filter((_,i)=>i%12===0)];
+  for(let k=0;k<=GZ;k++) for(let i=0;i<=GX;i++){
+    const x=lerp(X0,X1,i/GX), z=lerp(Z0,Z1,k/GZ);
+    // Base (Shepard)
+    let sw=0, sh=0;
+    for(const c of control){ const d=(x-c[0])**2+(z-c[1])**2+90000, w=1/(d*d); sw+=w; sh+=w*c[2]; }
+    // Cercanía a las pistas
+    let tw=0, th=0, dmin=1e12;
+    for(const t of trackPts){
+      const d=(x-t[0])**2+(z-t[1])**2;
+      if(d<dmin) dmin=d;
+      if(d<250000){ const w=1/(d*d+4e5); tw+=w; th+=w*t[2]; }
+    }
+    dmin=Math.sqrt(dmin);
+    const away = smooth((dmin-60)/550);
+    let h = sh/sw + ridged(x,z)*75*away;
+    // Cumbre del Veleta (con su tajo al sureste)
+    const pd = Math.hypot(x-2800,z-1900);
+    const peak = Math.exp(-((pd/330)**2));
+    h = lerp(h, 3396, peak*smooth((dmin-40)/200));
+    if(tw>0) h = lerp(h, th/tw, 1-smooth((dmin-45)/300));
+    heights[k*(GX+1)+i]=h;
+  }
+}
+/* Cota del terreno en (x,z), con la misma triangulación que la malla. */
+function groundAlt(x,z){
+  const fx=clamp((x-X0)/(X1-X0)*GX,0,GX-1e-4), fz=clamp((z-Z0)/(Z1-Z0)*GZ,0,GZ-1e-4);
+  const i=Math.floor(fx), k=Math.floor(fz), u=fx-i, v=fz-k, r=GX+1;
+  const a=heights[k*r+i], b=heights[k*r+i+1], c=heights[(k+1)*r+i], d=heights[(k+1)*r+i+1];
+  return u+v<=1 ? a+(b-a)*u+(c-a)*v : d+(c-d)*(1-u)+(b-d)*(1-v);
+}
+
+function buildTerrainMesh(){
+  const pos=[], idx=[], r=GX+1;
+  for(let k=0;k<=GZ;k++) for(let i=0;i<=GX;i++){
+    const v=toV(lerp(X0,X1,i/GX), heights[k*r+i], lerp(Z0,Z1,k/GZ)); pos.push(v.x,v.y,v.z);
+  }
+  for(let k=0;k<GZ;k++) for(let i=0;i<GX;i++){
+    const a=k*r+i, b=a+1, c=a+r, d=c+1; idx.push(a,c,b, b,c,d);
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3));
+  g.setIndex(idx); g.computeVertexNormals();
+  // Color por cota y pendiente: nieve, roca y monte bajo.
+  const nor=g.attributes.normal, col=[];
+  const snow=new THREE.Color(0xeef4fb), shade=new THREE.Color(0xc4d6ec),
+        rock=new THREE.Color(0x6f6a68), low=new THREE.Color(0x7d7a5c), c=new THREE.Color();
+  for(let n=0;n<nor.count;n++){
+    const i=n%r, k=Math.floor(n/r), x=lerp(X0,X1,i/GX), z=lerp(Z0,Z1,k/GZ), h=heights[n];
+    const nz=noise(x/140,z/140);
+    c.copy(snow).lerp(shade, clamp(.5+noise(x/420,z/420),0,1)*.6);
+    c.lerp(rock, smooth((.80-nor.getY(n)+nz*.07)/.16)*.9);
+    c.lerp(low, smooth((2150-h+nz*90)/200));
+    col.push(c.r,c.g,c.b);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
+  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({vertexColors:true}));
+}
+
+/* =====================================================================
+   5. ESCENA
+   ===================================================================== */
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.domElement.className='gl';
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+const SKY = 0xa9cdee;
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 70, 190);
+const camera = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, .02, 600);
+scene.add(new THREE.HemisphereLight(0xe4f1ff, 0x55606e, 1.7));
+const sun = new THREE.DirectionalLight(0xfff0d8, 1.6); sun.position.set(-40,45,10); scene.add(sun);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.maxPolarAngle = Math.PI*.46;
+controls.minDistance = 5; controls.maxDistance = 110;
+
+
+/* Cinta que sigue el terreno entre dos desplazamientos laterales (m). */
+function ribbon(p, from, to, lift, material){
+  const pos=[], idx=[], CROSS=5, STEP=Math.ceil(p.length/8);
+  for(let i=0;i<=STEP;i++){
+    const s=i/STEP*p.length, a=sample(p,s-6), b=sample(p,s+6), c=sample(p,s);
+    let tx=b.x-a.x, tz=b.z-a.z; const l=Math.hypot(tx,tz)||1; tx/=l; tz/=l;
+    for(let j=0;j<CROSS;j++){
+      const o=lerp(from,to,j/(CROSS-1)), x=c.x-tz*o, z=c.z+tx*o;
+      const v=toV(x, groundAlt(x,z), z); pos.push(v.x, v.y+lift, v.z);
+    }
+    if(i<STEP) for(let j=0;j<CROSS-1;j++){
+      const q=i*CROSS+j; idx.push(q,q+1,q+CROSS, q+1,q+CROSS+1,q+CROSS);
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); g.setIndex(idx);
+  const m=new THREE.Mesh(g,material); scene.add(m); return m;
+}
+const flat = (color,opacity,order) => new THREE.MeshBasicMaterial({color, transparent:true, opacity,
+  side:THREE.DoubleSide, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2-order, polygonOffsetUnits:-2-order});
+
+function buildPisteMeshes(p){
+  const col=DIFF[p.diff].color;
+  p.line  = ribbon(p, -17, 17, .05, flat(col,.95,2));   // línea de color (vista general)
+  p.halo  = ribbon(p, -48, 48, .035, flat(0xffe14a,.75,1)); p.halo.visible=false;
+  p.line.userData.id = p.id; p.line.renderOrder=2; p.halo.renderOrder=1;
+}
+function disposeObj(o){ if(!o) return; scene.remove(o); o.geometry.dispose(); o.material.dispose(); }
+
+/* Pista "pisada" y balizas, sólo durante la bajada. */
+let rideProps = [];
+function buildRideProps(p){
+  clearRideProps();
+  rideProps.push(ribbon(p,-24,24,.025, flat(0xbfdcf7,.55,1)));
+  rideProps.push(ribbon(p,-27,-24,.04, flat(DIFF[p.diff].color,.9,2)));
+  rideProps.push(ribbon(p, 24, 27,.04, flat(DIFF[p.diff].color,.9,2)));
+  // Marcas transversales cada 20 m: dan sensación de velocidad.
+  const n=Math.floor(p.length/20), dummy=new THREE.Object3D();
+  const poles=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0032,.0032,.08,6),
+    new THREE.MeshLambertMaterial({color:DIFF[p.diff].color}), n*2);
+  const marks=new THREE.InstancedMesh(new THREE.SphereGeometry(.007,8,4),
+    new THREE.MeshLambertMaterial({color:0x9dbfe0}), n*3);
+  let a=0,b=0;
+  for(let i=0;i<n;i++){
+    const s=i*20+10, c=sample(p,s), q=sample(p,s+6);
+    let tx=q.x-c.x, tz=q.z-c.z; const l=Math.hypot(tx,tz)||1; tx/=l; tz/=l;
+    const put=(mesh,k,off,lift,sy)=>{ const x=c.x-tz*off, z=c.z+tx*off; dummy.position.copy(toV(x,groundAlt(x,z),z));
+      dummy.position.y+=lift; dummy.scale.set(1,sy,1); dummy.updateMatrix(); mesh.setMatrixAt(k,dummy.matrix); };
+    put(poles,a++,-29,.062,1); put(poles,a++,29,.062,1);
+    for(let j=0;j<3;j++) put(marks,b++, (hash(i,j)-.5)*40, .027, .12);
+  }
+  scene.add(poles,marks); rideProps.push(poles,marks);
+}
+function clearRideProps(){
+  rideProps.forEach(m=>{ scene.remove(m); m.geometry.dispose(); m.material.dispose(); if(m.isInstancedMesh) m.dispose(); });
+  rideProps=[];
+}
+
+/* =====================================================================
+   6. ESTADO E INTERFAZ
+   ===================================================================== */
+const state = {
+  mode:'menu',          // menu | explore | ride | summary
+  selected:null, diffs:new Set(Object.keys(DIFF)), sector:'', query:'', labels:true, lifts:true, mapMode:'esquema', tween:null,
+  ride:{ s:0, t:0, wall:0, v:0, vmax:0, mult:1, paused:false, cam:'casco', segment:-1 }
+};
+const byId = id => PISTES.find(p=>p.id===id);
+const norm = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const visible = p => state.diffs.has(p.diff) && (!state.sector || p.sector===state.sector);
+const listed = p => visible(p) && (!state.query || norm(p.name).includes(norm(state.query)));
+const esc = t => String(t).replace(/[&<>"']/g, c=>`&#${c.charCodeAt(0)};`);
+
+/* ---------- Etiquetas ---------- */
+const labels=[];
+function addLabel(html, cls, pos, onClick, pista){
+  const el=document.createElement('button'); el.className='lbl '+cls; el.innerHTML=html; el.onclick=onClick;
+  $('labels').appendChild(el); labels.push({el,pos,pista});
+}
+function buildLabels(){
+  labels.length=0; $('labels').innerHTML='';
+  PISTES.forEach(p => {
+    const c=sample(p, p.length*(p.id==='aguila'?.3:.45));
+    const v=toV(c.x,groundAlt(c.x,c.z),c.z); v.y+=.3;
+    addLabel(`<span class="dot ${p.diff}"></span>${esc(p.name)}`, '', v, ()=>selectPiste(p.id), p);
+  });
+  POIS.forEach(q => {
+    const v=toV(q.x,Math.max(q.alt,groundAlt(q.x,q.z)),q.z); v.y+=.8;
+    addLabel(`▲ ${esc(q.name)} · ${fmt(q.alt)} m`, 'poi', v, ()=>focusPoi(q));
+  });
+}
+const proj=new THREE.Vector3();
+function updateLabels(){
+  const show = state.labels && (state.mode==='explore'||state.mode==='menu');
+  $('labels').classList.toggle('hidden', !show);
+  if(!show) return;
+  for(const l of labels){
+    proj.copy(l.pos).project(camera);
+    const on = proj.z<1 && Math.abs(proj.x)<1.1 && Math.abs(proj.y)<1.1 && (!l.pista || (visible(l.pista) && (l.pista.featured!==false || state.selected===l.pista.id)));
+    l.el.style.display = on?'':'none';
+    if(on){ l.el.style.left=((proj.x+1)/2*innerWidth)+'px'; l.el.style.top=((1-proj.y)/2*innerHeight)+'px'; }
+  }
+}
+
+/* ---------- Panel ---------- */
+function buildPanel(){
+  Object.entries(DIFF).forEach(([key,d])=>{
+    const b=document.createElement('button'); b.className='chip'; b.dataset.diff=key; b.setAttribute('aria-pressed','true');
+    b.innerHTML=`<span class="dot ${key}"></span>${d.label}`;
+    b.onclick=()=>{ state.diffs.has(key)?state.diffs.delete(key):state.diffs.add(key);
+      b.setAttribute('aria-pressed',state.diffs.has(key)); applyFilters(); };
+    $('diffChips').appendChild(b);
+  });
+  $('sectorSel').onchange = e => { state.sector=e.target.value; applyFilters(); };
+  $('search').oninput = e => { state.query=e.target.value.trim(); applyFilters(); };
+}
+/* Parte del panel que depende del mapa cargado. */
+function refreshPanel(){
+  $('sectorSel').innerHTML = '<option value="">Todos los sectores</option>' +
+    [...new Set(PISTES.map(p=>p.sector))].sort().map(s=>`<option>${esc(s)}</option>`).join('');
+  $('poiList').innerHTML='';
+  POIS.forEach(q=>{
+    const b=document.createElement('button'); b.innerHTML=`${esc(q.name)}<small>${fmt(q.alt)} m</small>`;
+    b.onclick=()=>focusPoi(q); $('poiList').appendChild(b);
+  });
+  [...$('diffChips').children].forEach(b=>b.classList.toggle('hidden', !PISTES.some(p=>p.diff===b.dataset.diff)));
+}
+function applyFilters(){
+  if(state.selected && !visible(byId(state.selected))) deselect();
+  const shown=PISTES.filter(listed);
+  $('count').textContent=shown.length;
+  $('list').innerHTML = shown.length?'':'<p class="note">Ninguna pista cumple el filtro.</p>';
+  shown.forEach(p=>{
+    const b=document.createElement('button'); b.className='item'+(state.selected===p.id?' sel':''); b.dataset.id=p.id;
+    b.innerHTML=`<span class="dot ${p.diff}"></span><div>${esc(p.name)}<small>${esc(p.sector)} · ${fmt(p.length)} m · −${fmt(p.drop)} m</small></div>`;
+    b.onclick=()=>selectPiste(p.id); $('list').appendChild(b);
+  });
+  paintPistes();
+}
+function paintPistes(){
+  if(liftGroup) liftGroup.visible = state.lifts && state.mode!=='ride' && state.mode!=='summary';
+  PISTES.forEach(p=>{
+    const riding = state.mode==='ride'||state.mode==='summary', sel=state.selected===p.id;
+    p.line.visible = !riding && listed(p);
+    p.halo.visible = !riding && sel;
+    p.line.material.opacity = !state.selected||sel ? .95 : .35;
+  });
+}
+const metric=(label,value)=>`<div class="metric"><label>${label}</label><b>${value}</b></div>`;
+
+function setSideCollapsed(c){
+  $('side').classList.toggle('collapsed',c);
+  $('toggleSide').textContent=c?'Pistas':'Ocultar'; $('toggleSide').setAttribute('aria-expanded',!c);
+}
+function selectPiste(id){
+  const p=byId(id); state.selected=id; state.mode='explore';
+  $('cardName').textContent=p.name; $('cardDot').className='dot '+p.diff;
+  $('cardSector').textContent=`${p.sector.startsWith('Zona')||p.sector==='Sierra Nevada'?'':'Sector '}${p.sector} · Pista ${DIFF[p.diff].label.toLowerCase()}`;
+  $('cardMetrics').innerHTML =
+    metric('Cota salida',fmt(p.top)+' m') + metric('Cota llegada',fmt(p.end)+' m') +
+    metric('Longitud',fmt(p.length)+' m') + metric('Desnivel',fmt(p.drop)+' m') +
+    metric('Pend. máx.',p.maxSlope+' %');
+  $('cardSource').textContent = p.note || (p.official
+    ? 'Longitud y desnivel: plano oficial 2023-24. Cotas, pendiente y trazado: aproximados.'
+    : 'Pista de ejemplo: todos los datos y el trazado son ilustrativos.');
+  $('card').classList.remove('hidden');
+  if(innerWidth<=760) setSideCollapsed(true);
+  applyFilters(); frameTrack(p);
+}
+function deselect(){ state.selected=null; $('card').classList.add('hidden'); applyFilters(); }
+
+/* ---------- Cámara de exploración ---------- */
+function flyTo(pos, target, dur=1.3){
+  state.tween={t:0,dur, p0:camera.position.clone(), p1:pos, q0:controls.target.clone(), q1:target};
+}
+/* Desplaza el centro óptico para que los paneles no tapen lo enfocado. */
+function applyViewOffset(){
+  const W=innerWidth,H=innerHeight;
+  let dx=0, dy=0;
+  if(state.mode==='explore'){
+    const cardH = state.selected ? $('card').offsetHeight : 0;
+    if(W>760){ dx=-161; dy=cardH/2; }
+    else { dy=(cardH-$('side').offsetHeight)/2; }
+  }
+  if(dx||dy) camera.setViewOffset(W,H,dx,dy,W,H); else camera.clearViewOffset();
+}
+const portraitFactor = () => Math.max(1, 1.15/camera.aspect);
+function frameTrack(p){
+  const pts=p.xz.filter((_,i)=>i%20===0).map((q,i)=>toV(q[0],p.alt[i*20],q[1]));
+  const box=new THREE.Box3().setFromPoints(pts), c=box.getCenter(new THREE.Vector3());
+  const size=box.getSize(new THREE.Vector3()).length();
+  // Mirando ladera arriba, desde el lado de la llegada y algo girado.
+  const a=pts[0], b=pts[pts.length-1];
+  const dir=new THREE.Vector3(b.x-a.x,0,b.z-a.z).normalize().applyAxisAngle(new THREE.Vector3(0,1,0),.6);
+  const dist=clamp(size*1.15,11,65)*Math.min(portraitFactor(),1.7);
+  flyTo(c.clone().addScaledVector(dir,dist*.76).add(new THREE.Vector3(0,dist*.66,0)), c);
+}
+function overview(dur){
+  const f=Math.min(portraitFactor(),1.8), t=new THREE.Vector3(0,7,1);
+  flyTo(new THREE.Vector3(-44*f, 7+37*f, -41*f), t, dur);
+}
+function focusPoi(q){
+  if(state.mode==='menu') return;
+  const t=toV(q.x,q.alt,q.z);
+  if(innerWidth<=760) setSideCollapsed(true);
+  flyTo(t.clone().add(new THREE.Vector3(-11,9,-11)), t);
+}
+
+/* =====================================================================
+   7. BAJADA EN PRIMERA PERSONA
+   ===================================================================== */
+const mini=$('miniMap'), mctx=mini.getContext('2d');
+let miniFit=null;
+function fitMini(p){
+  const dpr=Math.min(devicePixelRatio,2), w=mini.clientWidth, h=mini.clientHeight;
+  mini.width=w*dpr; mini.height=h*dpr; mctx.setTransform(dpr,0,0,dpr,0,0);
+  const xs=p.xz.map(q=>q[0]), zs=p.xz.map(q=>q[1]);
+  const x0=Math.min(...xs), x1=Math.max(...xs), z0=Math.min(...zs), z1=Math.max(...zs);
+  const k=Math.min((w-16)/(x1-x0||1), (h-16)/(z1-z0||1));
+  miniFit=(x,z)=>[(w-(x1-x0)*k)/2+(x-x0)*k, (h-(z1-z0)*k)/2+(z-z0)*k];
+}
+function drawMini(p, s){
+  const w=mini.clientWidth, h=mini.clientHeight, nS=p.segments.length;
+  mctx.clearRect(0,0,w,h); mctx.lineCap='round'; mctx.lineJoin='round';
+  const path=(a,b,color,width)=>{ mctx.beginPath(); mctx.strokeStyle=color; mctx.lineWidth=width;
+    for(let i=a;i<=b;i++){ const q=miniFit(...p.xz[i]); i===a?mctx.moveTo(...q):mctx.lineTo(...q); } mctx.stroke(); };
+  const seg=state.ride.segment;
+  for(let k=0;k<nS;k++) path(Math.round(k*N/nS), Math.round((k+1)*N/nS), k===seg?'#fff':(k%2?'#52709a':'#7f9cc4'), k===seg?5:3);
+  const idx=Math.floor(s/p.ds); if(idx>0) path(0,idx,'#35c3ff',3);
+  const end=miniFit(...p.xz[N]); mctx.fillStyle='#fff'; mctx.fillRect(end[0]-3,end[1]-3,6,6);
+  const c=sample(p,s), q=miniFit(c.x,c.z);
+  mctx.beginPath(); mctx.arc(...q,6,0,7); mctx.fillStyle='#ffe14a'; mctx.fill(); mctx.lineWidth=2; mctx.strokeStyle='#07111f'; mctx.stroke();
+}
+
+const camState={pos:new THREE.Vector3(), look:new THREE.Vector3(), roll:0};
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function cameraGoal(p, s){
+  const high = state.ride.cam==='dron';
+  const back = high?85:18, ahead = high?90:110;
+  const at = d => {            // permite prolongar la pista antes de la salida y tras la meta
+    if(d>=0 && d<=p.length) return sample(p,d);
+    const e=d<0?0:p.length, a=sample(p,e), b=sample(p,e+(d<0?8:-8));
+    const k=Math.abs(d-e)/8; return {x:a.x+(a.x-b.x)*k, z:a.z+(a.z-b.z)*k};
+  };
+  const e=at(s-back), l=at(s+ahead);
+  const eye=toV(e.x,groundAlt(e.x,e.z),e.z); eye.y += high?.62:.17;
+  const look=toV(l.x,groundAlt(l.x,l.z),l.z); look.y += .04;
+  // Inclinación lateral según el giro que viene.
+  const h = d => { const a=at(d), b=at(d+25); return Math.atan2(b.z-a.z,b.x-a.x); };
+  let turn=h(s+35)-h(s-15); turn=Math.atan2(Math.sin(turn),Math.cos(turn));
+  return {eye, look, roll: reduceMotion?0:clamp(turn*.28,-.17,.17)};
+}
+
+function startRide(){
+  const p=byId(state.selected); if(!p) return;
+  state.mode='ride'; state.tween=null; controls.enabled=false;
+  Object.assign(state.ride,{s:0,t:0,wall:0,v:0,vmax:0,paused:false,segment:-1});
+  ['side','card','menu','summary'].forEach(i=>$(i).classList.add('hidden'));
+  $('hud').classList.remove('hidden'); document.activeElement?.blur();
+  buildRideProps(p); paintPistes(); applyViewOffset();
+  $('hudName').textContent=p.name; $('hudDot').className='dot '+p.diff;
+  $('bar').innerHTML=p.segments.map(()=>`<i style="flex:1"><b></b></i>`).join('');
+  fitMini(p);
+  camera.fov = camera.aspect<1?80:68; camera.updateProjectionMatrix();
+  const g=cameraGoal(p,0); camState.pos.copy(g.eye); camState.look.copy(g.look); camState.roll=0;
+  setPaused(false); setMult(state.ride.mult); updateHud(p); updateRideCamera(p,1);
+}
+function setPaused(v){
+  state.ride.paused=v;
+  $('btnPause').textContent=v?'▶ Reanudar':'⏸ Pausar';
+  $('hudState').textContent=v?'En pausa':'Bajando…';
+}
+const SPEEDS=[1,2,5,10];
+function setMult(m){ state.ride.mult=m; SPEEDS.forEach(k=>$(`btn${k}x`).classList.toggle('on',m===k)); }
+
+function stepRide(dt){
+  const r=state.ride, p=byId(state.selected);
+  if(r.paused) return;
+  // A velocidades altas se integra en pasos cortos para que la física no cambie.
+  let pending=dt*r.mult;
+  while(pending>1e-6 && r.s<p.length){
+    const sim=Math.min(pending,.1); pending-=sim;
+    // Velocidad objetivo según la pendiente, con arranque progresivo.
+    const target=5+38*Math.max(sample(p,r.s).sin,0);
+    r.v += (target-r.v)*(1-Math.exp(-sim/1.6));
+    const v=Math.max(r.v,2.5);
+    const left=p.length-r.s, used=Math.min(sim, left/v);
+    r.s = used<sim ? p.length : r.s+v*sim;
+    r.t += used; r.wall += used/r.mult; r.vmax=Math.max(r.vmax,v);
+  }
+  updateHud(p);
+  if(r.s>=p.length) finishRide(p);
+}
+function updateHud(p){
+  const r=state.ride, c=sample(p,r.s), nS=p.segments.length;
+  const seg=Math.min(nS-1, Math.floor(r.s/p.length*nS));
+  r.segment=seg;
+  $('tAlt').textContent=fmt(c.alt); $('tDist').textContent=fmt(r.s);
+  $('tSlope').textContent=Math.round(c.slope); $('tSpeed').textContent=Math.round(r.s>0?r.v*3.6:0);
+  $('tTime').textContent=fmtTime(r.t);
+  $('segName').textContent=p.segments[seg][0];
+  $('segInfo').textContent=`Tramo ${seg+1}/${nS} · ${Math.floor(r.s/p.length*100)} % · quedan ${fmt(p.length-r.s)} m`;
+  [...$('bar').children].forEach((el,k)=>el.firstChild.style.width=clamp(r.s/p.length*nS-k,0,1)*100+'%');
+  drawMini(p,r.s);
+}
+function updateRideCamera(p,dt){
+  const g=cameraGoal(p,state.ride.s), m=state.ride.mult, k=1-Math.exp(-dt*7*Math.min(m,4));
+  camState.pos.lerp(g.eye,k); camState.look.lerp(g.look,k); camState.roll=lerp(camState.roll,g.roll*Math.min(1,2/m),Math.min(1,k*.6));
+  const ground=toY(groundAlt(camState.pos.x/SC, camState.pos.z/SC));
+  camState.pos.y=Math.max(camState.pos.y, ground+.1);
+  camera.position.copy(camState.pos);
+  if(!state.ride.paused && !reduceMotion) camera.position.y += Math.sin(state.ride.wall*9)*.0025;
+  camera.up.set(0,1,0); camera.lookAt(camState.look); camera.rotateZ(camState.roll);
+}
+function finishRide(p){
+  const r=state.ride; state.mode='summary'; $('hudState').textContent='Completada';
+  $('sumName').textContent=`${p.name} · ${DIFF[p.diff].label.toLowerCase()} · ${p.sector}`;
+  $('sumMetrics').innerHTML =
+    metric('Distancia total',fmt(r.s)+' m') + metric('Desnivel bajado',fmt(p.top-sample(p,r.s).alt)+' m') +
+    metric('Altitud final',fmt(sample(p,r.s).alt)+' m') + metric('Tiempo de bajada',fmtTime(r.t)) +
+    metric('Velocidad máx.',Math.round(r.vmax*3.6)+' km/h') + metric('Tiempo en pantalla',fmtTime(r.wall));
+  $('summary').classList.remove('hidden'); $('hud').classList.add('hidden');
+  $('btnRepeat').focus();
+}
+/* Salir de la bajada y volver a explorar (o al menú). */
+function leaveRide(){
+  const prev=state.selected;
+  state.mode='explore'; controls.enabled=true; clearRideProps();
+  camera.up.set(0,1,0); camera.fov=50; camera.updateProjectionMatrix();
+  controls.target.copy(camState.look);
+  ['hud','summary'].forEach(i=>$(i).classList.add('hidden'));
+  $('side').classList.remove('hidden'); paintPistes(); return prev;
+}
+function goMenu(){
+  if(state.mode==='ride'||state.mode==='summary') leaveRide();
+  state.diffs=new Set(Object.keys(DIFF)); state.sector=''; $('sectorSel').value=''; state.query=''; $('search').value='';
+  [...$('diffChips').children].forEach(b=>b.setAttribute('aria-pressed','true'));
+  state.mode='menu'; deselect(); setSideCollapsed(false);
+  $('side').classList.add('hidden'); $('menu').classList.remove('hidden'); overview(1.6);
+}
+
+/* =====================================================================
+   8. DATOS REALES
+   Relieve: Terrain Tiles (formato Terrarium, AWS Open Data).
+   Pistas, remontes y topónimos: OpenStreetMap (Overpass).
+   Se descargan en el navegador, se guardan en caché y se pueden exportar
+   como un "paquete" para incrustarlo en EMBEDDED.
+   ===================================================================== */
+const AREA = { s:37.035, w:-3.445, n:37.115, e:-3.345, zoom:13, grid:340 };
+const LAT0=(AREA.s+AREA.n)/2, LON0=(AREA.w+AREA.e)/2;
+const MX=111320*Math.cos(LAT0*Math.PI/180), MZ=110950;
+const toXZ = (lat,lon) => [(lon-LON0)*MX, (LAT0-lat)*MZ];
+
+const BB=`${AREA.s},${AREA.w},${AREA.n},${AREA.e}`;
+const PLACES='Veleta|Borreguiles|Pradollano|Laguna de las Yeguas|Hoya de la Mora';
+const QUERY=`[out:json][timeout:40][bbox:${BB}];
+(way["piste:type"="downhill"];relation["piste:type"="downhill"];way["aerialway"];
+nwr["name"~"${PLACES}"]["natural"];nwr["name"~"${PLACES}"]["place"];nwr["name"~"${PLACES}"]["aerialway"="station"];);
+out geom;`;
+const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+
+/* Datos publicados en el plano de pistas 2023-24, para contrastar. */
+const OFFICIAL={ 'aguila':[6329,1152], 'rio':[3258,550], 'maribel':[2088,360], 'fuente del tesoro':[942,285] };
+const OSM_DIFF={novice:'verde',easy:'azul',intermediate:'roja',advanced:'negra',expert:'negra',freeride:'negra'};
+
+let terrainMesh=null, liftGroup=null, realPackage=null;
+
+/* Sustituye el mapa en pantalla por el que describen PISTES, POIS y heights. */
+function showWorld(lifts){
+  disposeObj(terrainMesh); terrainMesh=buildTerrainMesh(); scene.add(terrainMesh);
+  PISTES.forEach(buildPisteMeshes);
+  liftGroup=new THREE.Group(); scene.add(liftGroup);
+  const mat=new THREE.LineBasicMaterial({color:0x33404f});
+  lifts.forEach(line=>{
+    const pts=[];
+    for(let i=1;i<line.length;i++){
+      const [a,b]=[line[i-1],line[i]], n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/30));
+      for(let j=0;j<=n;j++){ const x=lerp(a[0],b[0],j/n), z=lerp(a[1],b[1],j/n);
+        const v=toV(x,groundAlt(x,z),z); v.y+=.14; pts.push(v); }
+    }
+    liftGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),mat));
+  });
+  buildLabels(); refreshPanel();
+  state.selected=null; state.sector=''; state.query=''; $('search').value=''; $('card').classList.add('hidden');
+  state.diffs=new Set(Object.keys(DIFF)); [...$('diffChips').children].forEach(b=>b.setAttribute('aria-pressed','true'));
+  $('btnLifts').classList.toggle('hidden',!lifts.length);
+  const real=state.mapMode==='real';
+  $('mapNote').textContent = real
+    ? `Relieve y trazados reales (exageración vertical ×${VE.toLocaleString('es-ES')}). Métricas calculadas sobre el modelo de elevación: son aproximadas. No usar para orientarse en la montaña.`
+    : 'Mapa y relieve esquemáticos, con relieve exagerado ×1,5. No usar para orientarse en la montaña.';
+  $('attrib').innerHTML = real
+    ? 'Pistas © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a> (ODbL) · Relieve: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a>' : '';
+  $('menuMode').textContent = real ? `Mapa real cargado: ${PISTES.length} pistas.` : 'Ahora: modelo esquemático de ejemplo.';
+  $('btnExport').disabled=!real;
+  applyFilters(); overview();
+}
+function clearWorld(){
+  PISTES.forEach(p=>{ disposeObj(p.line); disposeObj(p.halo); });
+  if(liftGroup){ liftGroup.children.forEach(l=>l.geometry.dispose()); scene.remove(liftGroup); liftGroup=null; }
+  PISTES.length=0; POIS.length=0;
+}
+function loadSchema(){
+  clearWorld();
+  const d=JSON.parse(SCHEMA); PISTES.push(...d.pistes); POIS.push(...d.pois);
+  VE=1.5; state.mapMode='esquema'; realPackage=null;
+  PISTES.forEach(buildTrack); buildHeights(); showWorld([]);
+}
+
+/* ---------- Relieve ---------- */
+async function downloadHeights(report){
+  const n=2**AREA.zoom;
+  const px = lon => (lon+180)/360*n*256;
+  const py = lat => { const r=lat*Math.PI/180; return (1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n*256; };
+  const tx0=Math.floor(px(AREA.w)/256), tx1=Math.floor(px(AREA.e)/256);
+  const ty0=Math.floor(py(AREA.n)/256), ty1=Math.floor(py(AREA.s)/256);
+  const W=(tx1-tx0+1)*256, H=(ty1-ty0+1)*256;
+  const cv=document.createElement('canvas'); cv.width=W; cv.height=H;
+  const ctx=cv.getContext('2d',{willReadFrequently:true});
+  let done=0; const total=(W/256)*(H/256), jobs=[];
+  for(let x=tx0;x<=tx1;x++) for(let y=ty0;y<=ty1;y++) jobs.push((async()=>{
+    const res=await fetch(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${AREA.zoom}/${x}/${y}.png`, {signal:AbortSignal.timeout(30000)});
+    if(!res.ok) throw new Error(`relieve: respuesta ${res.status}`);
+    const img=await createImageBitmap(await res.blob(), {premultiplyAlpha:'none', colorSpaceConversion:'none'});
+    ctx.drawImage(img,(x-tx0)*256,(y-ty0)*256);
+    report(`Relieve: ${++done}/${total} teselas`);
+  })());
+  await Promise.all(jobs);
+  const data=ctx.getImageData(0,0,W,H).data;
+  const at=(i,j)=>{ const k=(clamp(j,0,H-1)*W+clamp(i,0,W-1))*4; return data[k]*256+data[k+1]+data[k+2]/256-32768; };
+  const G=AREA.grid, out=new Int16Array((G+1)*(G+1));
+  for(let k=0;k<=G;k++) for(let i=0;i<=G;i++){
+    const fx=px(lerp(AREA.w,AREA.e,i/G))-tx0*256-.5, fy=py(lerp(AREA.n,AREA.s,k/G))-ty0*256-.5;
+    const a=Math.floor(fx), b=Math.floor(fy);
+    const h=lerp(lerp(at(a,b),at(a+1,b),fx-a), lerp(at(a,b+1),at(a+1,b+1),fx-a), fy-b);
+    if(!(h>500 && h<3700)) throw new Error('relieve: cotas fuera de rango, descarga descartada');
+    out[k*(G+1)+i]=Math.round(h);
+  }
+  return out;
+}
+const toB64 = arr => { const u=new Uint8Array(arr.buffer); let s=''; for(let i=0;i<u.length;i+=32768) s+=String.fromCharCode(...u.subarray(i,i+32768)); return btoa(s); };
+const fromB64 = t => new Int16Array(Uint8Array.from(atob(t),c=>c.charCodeAt(0)).buffer);
+
+/* ---------- OpenStreetMap ---------- */
+async function downloadOSM(report){
+  let last;
+  for(const url of OVERPASS){
+    try{
+      report(`Pistas: consultando ${new URL(url).host}…`);
+      const res=await fetch(url,{method:'POST', body:new URLSearchParams({data:QUERY}), referrerPolicy:'origin', signal:AbortSignal.timeout(50000)});
+      // Ante un límite de uso no se insiste: lo pide la política del servicio.
+      if(res.status===429) throw Object.assign(new Error('pistas: demasiadas consultas; espera unos minutos'),{stop:true});
+      if(!res.ok) throw new Error(`pistas: respuesta ${res.status}`);
+      const json=await res.json();
+      return normalizeOSM(json);
+    }catch(e){ last=e; if(e.stop) break; }
+  }
+  throw last;
+}
+/* Admite la respuesta de Overpass o un GeoJSON exportado desde overpass turbo.
+   Devuelve {pistes:[{name,diff,pts}], lifts:[pts], places:[{name,lat,lon,ele}]} con pts=[[lat,lon]]. */
+function normalizeOSM(json){
+  const out={pistes:[],lifts:[],places:[]};
+  const add=(tags,lines,point)=>{
+    const name=tags.name||tags['piste:name']||'', ref=tags.ref||tags['piste:ref']||'';
+    if(tags['piste:type']==='downhill'){
+      if(tags.area!=='yes') lines.forEach(pts=>out.pistes.push({name:name||(ref?`Pista ${ref}`:''), diff:OSM_DIFF[tags['piste:difficulty']]||'sin', pts}));
+    } else if(tags.aerialway && tags.aerialway!=='station' && tags.aerialway!=='pylon') lines.forEach(pts=>out.lifts.push(pts));
+    else if(name && point && new RegExp(PLACES).test(name)) out.places.push({name,lat:point[0],lon:point[1],ele:parseFloat(tags.ele)||null});
+  };
+  if(Array.isArray(json.elements)){
+    // Las vías sin nombre heredan el de la relación a la que pertenecen.
+    const inherit=new Map();
+    json.elements.filter(e=>e.type==='relation' && e.tags).forEach(r=>(r.members||[]).forEach(m=>inherit.set(m.ref,r.tags)));
+    const used=new Set(json.elements.filter(e=>e.type==='way').map(e=>e.id));
+    for(const e of json.elements){
+      const parent=e.tags?.aerialway?null:inherit.get(e.id), tags={...(parent||{}),...(e.tags||{})};
+      const line = g => g.filter(Boolean).map(q=>[q.lat,q.lon]);
+      if(e.type==='way' && e.geometry) add(tags,[line(e.geometry)],line(e.geometry)[0]);
+      else if(e.type==='node') add(tags,[],[e.lat,e.lon]);
+      else if(e.type==='relation'){
+        if(tags['piste:type']==='downhill') add(tags,(e.members||[]).filter(m=>m.geometry && !used.has(m.ref)).map(m=>line(m.geometry)));
+        else if(e.bounds) add(tags,[],[(e.bounds.minlat+e.bounds.maxlat)/2,(e.bounds.minlon+e.bounds.maxlon)/2]);
+      }
+    }
+  } else if(Array.isArray(json.features)){
+    for(const f of json.features){
+      const g=f.geometry, pr=f.properties||{}, tags=pr.tags||pr; if(!g) continue;
+      const flip=l=>l.map(c=>[c[1],c[0]]);
+      if(g.type==='LineString') add(tags,[flip(g.coordinates)],flip(g.coordinates)[0]);
+      else if(g.type==='MultiLineString') add(tags,g.coordinates.map(flip),flip(g.coordinates[0])[0]);
+      else if(g.type==='Point') add(tags,[],[g.coordinates[1],g.coordinates[0]]);
+    }
+  } else throw new Error('formato no reconocido');
+  out.pistes=out.pistes.filter(p=>p.pts.length>1);
+  if(!out.pistes.length) throw new Error('el archivo o la respuesta no contiene pistas de descenso');
+  return out;
+}
+
+/* Une los fragmentos de una misma pista en recorridos continuos de bajada. */
+function chain(segs){
+  const gap=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const pool=segs.map(pts=>groundAlt(...pts[0])<groundAlt(...pts[pts.length-1]) ? [...pts].reverse() : pts);
+  pool.sort((a,b)=>groundAlt(...b[0])-groundAlt(...a[0]));
+  const runs=[];
+  while(pool.length){
+    const run=[...pool.shift()];
+    for(;;){
+      const end=run[run.length-1];
+      let best=-1, cut=0, bd=35;
+      pool.forEach((s,i)=>s.forEach((q,j)=>{ const d=gap(end,q); if(j<s.length-1 && d<bd){ bd=d; best=i; cut=j; } }));
+      if(best<0) break;
+      run.push(...pool.splice(best,1)[0].slice(cut+1));
+    }
+    runs.push(run);
+  }
+  return runs;
+}
+/* Convierte un recorrido en planta en una pista con el mismo formato que las esquemáticas. */
+function trackFromPath(path){
+  const cum=[0];
+  for(let i=1;i<path.length;i++) cum.push(cum[i-1]+Math.hypot(path[i][0]-path[i-1][0], path[i][1]-path[i-1][1]));
+  const total=cum[cum.length-1];
+  const M=Math.max(60,Math.ceil(total/8)), pts=[]; let j=0;
+  for(let i=0;i<=M;i++){
+    const d=i/M*total; while(j<path.length-2 && cum[j+1]<d) j++;
+    const t=clamp((d-cum[j])/(cum[j+1]-cum[j]||1),0,1);
+    pts.push([lerp(path[j][0],path[j+1][0],t), lerp(path[j][1],path[j+1][1],t)]);
+  }
+  // Perfil suavizado (±24 m) para quitar el escalonado del modelo de elevación.
+  const raw=pts.map(q=>groundAlt(...q));
+  const h=raw.map((_,i)=>{ const w=Math.min(3,i,M-i); let s=0; for(let k=-w;k<=w;k++) s+=raw[i+k]; return s/(2*w+1); });
+  const d3=[0];
+  for(let i=1;i<=M;i++) d3.push(d3[i-1]+Math.hypot(total/M, h[i]-h[i-1]));
+  const length=d3[M], ds=length/N, xz=[], alt=[]; j=0;
+  for(let i=0;i<=N;i++){
+    const d=i*ds; while(j<M-1 && d3[j+1]<d) j++;
+    const t=clamp((d-d3[j])/(d3[j+1]-d3[j]||1),0,1);
+    xz.push([lerp(pts[j][0],pts[j+1][0],t), lerp(pts[j][1],pts[j+1][1],t)]); alt.push(lerp(h[j],h[j+1],t));
+  }
+  const sin=alt.slice(1).map((a,i)=>clamp((alt[i]-a)/ds,-.9,.9));
+  // Pendiente máxima medida en ventanas de unos 50 m.
+  const win=clamp(Math.round(50/ds),1,N); let mx=0;
+  for(let i=0;i+win<=N;i++){ const s=(alt[i]-alt[i+win])/(win*ds); mx=Math.max(mx, s/Math.sqrt(1-Math.min(s*s,.81))); }
+  const nSeg=clamp(Math.round(length/450),2,6);
+  const segments=Array.from({length:nSeg},(_,k)=>{
+    const a=Math.round(k*N/nSeg), b=Math.round((k+1)*N/nSeg), g=(alt[a]-alt[b])/((b-a)*ds);
+    return [g>.28?'Muro':g>.18?'Pala':g>.08?'Tramo medio':'Tramo suave', g];
+  });
+  return {xz,alt,sin,ds,length,top:alt[0],end:alt[N],drop:alt[0]-alt[N],maxSlope:Math.round(mx*100),segments};
+}
+
+/* Construye el mundo a partir de un paquete {version, area, heights, osm}. */
+function loadReal(pack){
+  const G=pack?.area?.grid, h = pack?.version===1 && pack.area.s===AREA.s && fromB64(pack.heights);
+  if(!h || h.length!==(G+1)*(G+1) || !pack.osm?.pistes?.length) throw new Error('paquete de datos no válido');
+  const [x0,z0]=toXZ(AREA.n,AREA.w), [x1,z1]=toXZ(AREA.s,AREA.e);
+  const inside=q=>q[0]>=AREA.s&&q[0]<=AREA.n&&q[1]>=AREA.w&&q[1]<=AREA.e;
+  // Se prepara todo antes de borrar el mapa actual, por si algo falla.
+  const prev={X0,X1,Z0,Z1,GX,GZ,heights};
+  setGrid(x0,x1,z0,z1,G,G); heights.set(h);
+  const groups=new Map();
+  pack.osm.pistes.forEach((p,i)=>{
+    const pts=p.pts.filter(inside).map(q=>toXZ(...q)); if(pts.length<2) return;
+    const key=p.name ? `${norm(p.name)}|${p.diff}` : `anon${i}`;
+    if(!groups.has(key)) groups.set(key,{name:p.name,diff:p.diff,segs:[]});
+    groups.get(key).segs.push(pts);
+  });
+  const places=pack.osm.places.filter(q=>inside([q.lat,q.lon]));
+  const pois=PLACES.split('|').map(key=>{
+    const found=places.filter(q=>q.name.includes(key)).sort((a,b)=>(a.name.length-b.name.length))[0];
+    if(!found) return null;
+    const [x,z]=toXZ(found.lat,found.lon);
+    return {name:key==='Veleta'?'Pico Veleta':key, x, z, alt:Math.round(found.ele||groundAlt(x,z))};
+  }).filter(Boolean);
+  const tracks=[]; let anon=0;
+  for(const g of groups.values()){
+    chain(g.segs).map(trackFromPath).filter(t=>t.length>=150 && t.drop>10).sort((a,b)=>b.length-a.length).forEach((t,k)=>{
+      const mid=t.xz[N>>1];
+      const near=pois.slice().sort((a,b)=>Math.hypot(a.x-mid[0],a.z-mid[1])-Math.hypot(b.x-mid[0],b.z-mid[1]))[0];
+      const base=g.name||`Pista sin nombre ${++anon}`;
+      const off=Object.entries(OFFICIAL).find(([n])=>new RegExp(`^(pista )?(el |del )?${n}$`).test(norm(base)));
+      tracks.push({...t, id:`r${tracks.length}`, name:k?`${base} (${k+1})`:base, diff:g.diff, named:!!g.name&&!k,
+        sector:near?`Zona ${near.name}`:'Sierra Nevada',
+        note:'Trazado: OpenStreetMap. Métricas calculadas sobre el relieve.' + (off&&!k?` Plano oficial 2023-24: ${fmt(off[1][0])} m y ${fmt(off[1][1])} m de desnivel.`:'')});
+    });
+  }
+  const lifts=pack.osm.lifts.map(l=>l.filter(inside).map(q=>toXZ(...q))).filter(l=>l.length>1);
+  if(!tracks.length){ ({X0,X1,Z0,Z1,GX,GZ,heights}=prev); throw new Error('no hay pistas utilizables dentro del área'); }
+  clearWorld();
+  tracks.sort((a,b)=>b.named-a.named || a.name.localeCompare(b.name,'es'));
+  // Sólo las pistas con nombre más largas llevan etiqueta permanente.
+  const top=new Set(tracks.filter(t=>t.named).sort((a,b)=>b.length-a.length).slice(0,12));
+  tracks.forEach(t=>t.featured=top.has(t));
+  PISTES.push(...tracks); POIS.push(...pois);
+  VE=1.3; state.mapMode='real'; realPackage=pack; showWorld(lifts);
+}
+
+/* ---------- Caché en el navegador (opcional) ---------- */
+function cache(mode, value){
+  return new Promise(resolve=>{
+    const fail=()=>resolve(null); setTimeout(fail,3000);
+    try{
+      const open=indexedDB.open('sierra-nevada-3d',1);
+      open.onupgradeneeded=()=>open.result.createObjectStore('kv');
+      open.onerror=fail;
+      open.onsuccess=()=>{
+        const tx=open.result.transaction('kv', mode==='get'?'readonly':'readwrite'), st=tx.objectStore('kv');
+        const rq= mode==='get'?st.get('pack') : mode==='set'?st.put(value,'pack') : st.delete('pack');
+        tx.oncomplete=()=>resolve(rq.result??true); tx.onerror=fail;
+      };
+    }catch{ fail(); }
+  });
+}
+async function restoreData(){
+  const pack = EMBEDDED || await cache('get');
+  if(!pack || pack===true || state.mapMode==='real' || (state.mode!=='menu'&&state.mode!=='explore')) return;
+  try{ loadReal(pack); }catch(e){ console.warn('Datos guardados no válidos:',e.message); cache('delete'); }
+}
+
+/* ---------- Diálogo de datos ---------- */
+const status = t => $('dataStatus').textContent=t;
+function setBusy(b){ ['btnDownload','btnImport','btnSchema','btnDataClose'].forEach(i=>$(i).disabled=b); $('btnExport').disabled=b||!realPackage; }
+function openData(){
+  $('dataDlg').classList.remove('hidden');
+  status(state.mapMode==='real' ? `Mapa real cargado (${PISTES.length} pistas).` : 'Ahora se muestra el modelo esquemático. La descarga necesita conexión y tarda menos de un par de minutos.');
+}
+async function acquire(getOSM){
+  setBusy(true);
+  try{
+    const osm=await getOSM();
+    const heightsData=await downloadHeights(status);
+    status('Construyendo la montaña…'); await new Promise(r=>setTimeout(r,50));
+    const pack={version:1, date:new Date().toISOString().slice(0,10), area:AREA, heights:toB64(heightsData), osm};
+    loadReal(pack);
+    const saved=await cache('set',pack);
+    status(`Listo: ${PISTES.length} pistas sobre relieve real.${saved?'':'\nEste navegador no permite guardarlas: usa «Guardar paquete de datos».'}`);
+  }catch(e){
+    console.warn(e);
+    const why = e.name==='TimeoutError' ? 'el servidor tarda demasiado' : e.message==='Failed to fetch'||e.name==='TypeError' ? 'no se pudo conectar con el servidor' : e.message;
+    status(`No se han cargado los datos: ${why}.\nSe mantiene el mapa actual.`);
+  }finally{ setBusy(false); }
+}
+$('btnData').onclick=openData; $('btnMenuData').onclick=openData;
+$('btnDataClose').onclick=()=>$('dataDlg').classList.add('hidden');
+$('btnDownload').onclick=()=>acquire(()=>downloadOSM(status));
+$('btnImport').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=async e=>{
+  const file=e.target.files[0]; e.target.value=''; if(!file) return;
+  try{
+    const json=JSON.parse(await file.text());
+    if(json.version===1){ loadReal(json); await cache('set',json); status(`Paquete importado: ${PISTES.length} pistas.`); }
+    else await acquire(async()=>normalizeOSM(json));
+  }catch(err){ status(`No se pudo importar: ${err.message}.`); }
+};
+$('btnExport').onclick=()=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(realPackage)],{type:'application/json'}));
+  a.download='sierra-nevada-datos.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+};
+$('btnSchema').onclick=async()=>{ loadSchema(); await cache('delete'); status('Modelo esquemático activo.'); };
+$('btnLifts').onclick=e=>{ state.lifts=!state.lifts; e.currentTarget.setAttribute('aria-pressed',state.lifts); paintPistes(); };
+$('turboLink').href='https://overpass-turbo.eu/?Q='+encodeURIComponent(QUERY);
+
+/* =====================================================================
+   9. EVENTOS Y BUCLE
+   ===================================================================== */
+$('btnStart').onclick=()=>{ state.mode='explore'; $('menu').classList.add('hidden'); $('side').classList.remove('hidden'); setSideCollapsed(false); };
+$('btnRide').onclick=startRide;
+$('cardClose').onclick=()=>{ deselect(); overview(); };
+$('btnOverview').onclick=()=>{ deselect(); overview(); };
+$('btnLabels').onclick=e=>{ state.labels=!state.labels; e.currentTarget.setAttribute('aria-pressed',state.labels); };
+$('toggleSide').onclick=()=>setSideCollapsed(!$('side').classList.contains('collapsed'));
+$('btnPause').onclick=()=>setPaused(!state.ride.paused);
+SPEEDS.forEach(k=>$(`btn${k}x`).onclick=()=>setMult(k));
+$('btnCam').onclick=()=>{ state.ride.cam=state.ride.cam==='casco'?'dron':'casco'; $('btnCam').textContent='Cámara: '+state.ride.cam; };
+$('btnExit').onclick=()=>selectPiste(leaveRide());
+$('btnRepeat').onclick=startRide;
+$('btnChange').onclick=()=>{ leaveRide(); deselect(); setSideCollapsed(false); overview(); };
+$('btnMenu').onclick=goMenu;
+controls.addEventListener('start',()=>state.tween=null);
+
+addEventListener('keydown',e=>{
+  if(state.mode!=='ride') return;
+  if(e.code==='Space'){ e.preventDefault(); if(!e.repeat) setPaused(!state.ride.paused); document.activeElement?.blur(); }
+  else if(['1','2','5'].includes(e.key)) setMult(+e.key); else if(e.key==='0') setMult(10);
+  else if(e.key==='Escape') $('btnExit').click();
+});
+addEventListener('keyup',e=>{ if(state.mode==='ride'&&e.code==='Space') e.preventDefault(); });
+
+/* Clic sobre una pista en 3D (distinguiendo clic de arrastre). */
+const ray=new THREE.Raycaster(); let down=null;
+renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
+renderer.domElement.addEventListener('pointerup',e=>{
+  if(state.mode!=='explore'||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6) return;
+  ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1, -e.clientY/innerHeight*2+1), camera);
+  const hit=ray.intersectObjects(PISTES.filter(listed).map(p=>p.line))[0];
+  if(hit) selectPiste(hit.object.userData.id);
+});
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  if(state.mode==='ride'||state.mode==='summary') camera.fov=camera.aspect<1?80:68;
+  camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight);
+  if(state.mode==='ride'){ const p=byId(state.selected); fitMini(p); drawMini(p,state.ride.s); }
+});
+
+const clock=new THREE.Clock();
+function frame(){
+  const dt=Math.min(clock.getDelta(),.1);
+  if(state.mode==='ride'){ stepRide(dt); updateRideCamera(byId(state.selected),dt); }
+  else if(state.mode!=='summary'){
+    const tw=state.tween;
+    if(tw){
+      tw.t=Math.min(1,tw.t+dt/tw.dur); const k=smooth(tw.t);
+      camera.position.lerpVectors(tw.p0,tw.p1,k); controls.target.lerpVectors(tw.q0,tw.q1,k);
+      if(tw.t>=1) state.tween=null;
+    }
+    controls.update();
+    applyViewOffset();
+  }
+  // Niebla: lejana al explorar, más densa y cercana durante la bajada.
+  const riding = state.mode==='ride'||state.mode==='summary';
+  scene.fog.near = riding?12:80; scene.fog.far = riding?85:230;
+  updateLabels();
+  renderer.render(scene,camera);
+}
+
+buildPanel(); loadSchema();
+overview(.01); camera.position.copy(state.tween.p1); controls.target.copy(state.tween.q1); state.tween=null;
+$('loading').classList.add('hidden'); $('menu').classList.remove('hidden');
+restoreData();
+window.__snReady=true;
+/* Ganchos para pruebas desde la consola. */
+window.__sn={state,PISTES,POIS,sample,groundAlt,stepRide,loadReal};
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>

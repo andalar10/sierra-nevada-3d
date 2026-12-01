@@ -1,0 +1,15 @@
+# Comprobaciones antes de publicar un cambio
+
+## Funciones clave (deben seguir en index.html)
+buildTrack, sample, buildHeights, groundAlt, buildTerrainMesh, buildPisteMeshes, buildLabels,
+buildPanel, applyFilters, selectPiste, startRide, stepRide, setMult, setPaused, updateHud,
+drawMini, finishRide, leaveRide, goMenu, loadSchema, loadReal, downloadHeights, downloadOSM,
+normalizeOSM, trackFromPath, restoreData
+
+## Prueba manual
+- [ ] El menú carga sin errores en consola.
+- [ ] Filtros, buscador, puntos de referencia, etiquetas y remontes responden.
+- [ ] Elegir pista muestra la ficha; "Bajar pista" inicia la bajada.
+- [ ] Pausa, 1x/2x/5x/10x, cámara y salir funcionan.
+- [ ] El resumen permite repetir, cambiar de pista y volver al menú.
+- [ ] "Datos del mapa": descargar, importar, guardar paquete y modelo esquemático.
