@@ -1,5 +1,12 @@
 # Historial de funcionalidades
 
+## Imagen y planificador (2026-12-01)
+- Nieve con grano y destellos, roca por píxel en laderas empinadas, surcos de pisapistas y sombras de árboles, balizas, remontes y edificios.
+- Nubes y montañas lejanas alrededor del mapa (decorativas).
+- Esquís, bastones, nieve que salta y sonido de viento y esquís (desactivado al empezar).
+- Selector de calidad alta o ligera; en el móvil empieza en ligera.
+- Planificador: origen, destino y dificultad máxima; la ruta se ve en el mapa y se recorre sola.
+
 ## Recorridos (2026-12-01)
 - En los cruces se puede cambiar a otra pista o embarcar en un remonte (botones o flechas ← ↑ →), con opción «Parar en cruces».
 - Al final de una pista o remonte se elige cómo seguir.

@@ -77,12 +77,13 @@
   #bar i b{display:block;height:100%;background:var(--accent);width:0}
   #segName{font-weight:700} #segInfo{font-size:11px;color:var(--muted)}
   #bottomHud{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:5;
-    width:min(760px,calc(100% - 24px));padding:12px;display:flex;flex-direction:column;gap:10px}
+    width:min(860px,calc(100% - 24px));padding:12px;display:flex;flex-direction:column;gap:10px}
   #telemetry{display:grid;grid-template-columns:repeat(5,1fr);text-align:center}
   #telemetry div+div{border-left:1px solid var(--line)}
   #telemetry label{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
   #telemetry b{font-size:24px;font-variant-numeric:tabular-nums} #telemetry em{font-style:normal;font-size:12px;color:var(--muted);margin-left:2px}
   #controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  #controls .short{display:none}
 
   /* ---------- Modales ---------- */
   .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;z-index:20;background:rgba(3,10,20,.45)}
@@ -114,7 +115,18 @@
   .opt.on{outline:3px solid #ffe14a}
   #routeDlg .opts{flex-direction:column;margin-bottom:14px} #routeDlg .opt{padding:10px 14px}
   #sumRoute{text-align:left;font-size:12px;margin:0 0 16px;padding-left:20px;max-height:28vh;overflow:auto}
-  #btnAsk.on{background:var(--accent);color:#04121f}
+  #btnAsk.on,#btnSound.on{background:var(--accent);color:#04121f}
+
+  /* ---------- Calidad y planificador ---------- */
+  #qualitySel{grid-column:1/-1}
+  #btnPlan{width:100%;margin:0 0 10px;font-weight:700}
+  .modal label.f{display:block;text-align:left;font-size:12px;color:var(--muted);margin-bottom:8px}
+  .modal label.f select{width:100%;margin-top:3px}
+  #planStatus{font-size:13px;margin:10px 0;text-align:left;min-height:1.4em}
+  #planList{text-align:left;font-size:13px;margin:0 0 14px;padding-left:20px;max-height:30vh;overflow:auto}
+  #planList li{margin-bottom:3px} #planList .dot{display:inline-block;margin-right:5px}
+  #planBar{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:7;padding:10px 12px;width:max-content;max-width:calc(100% - 24px);text-align:center}
+  #planBar small{display:block;color:var(--muted);margin-bottom:6px} #planBar div{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
 
   /* ---------- Vista 2D/3D ---------- */
   #sideHead .tools{display:flex;gap:6px}
@@ -140,7 +152,9 @@
     #hudTitle{max-width:calc(100% - 190px)}
     #mini{width:158px;padding:8px} #miniMap{height:90px}
     #telemetry b{font-size:17px} #telemetry label{font-size:9px}
-    #controls button{padding:8px 9px} #controls{gap:5px}
+    #controls button{padding:7px 8px;font-size:12px} #controls{gap:4px}
+    #controls .long{display:none} #controls .short{display:inline}
+    #bottomHud{gap:7px;padding:9px}
     #choice .opts{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start} #choice .opt{flex:0 0 auto;font-size:12px;padding:7px 9px}
   }
 </style>
@@ -161,7 +175,8 @@
 <aside id="side" class="panel hidden" aria-label="Pistas">
   <div id="sideHead"><h1>Sierra <span>Nevada</span> 3D</h1><div class="tools"><button id="btnView" aria-label="Cambiar entre mapa 2D y vista 3D">Mapa 2D</button><button id="toggleSide" aria-expanded="true">Ocultar</button></div></div>
   <div id="sideBody">
-    <h3>Entorno</h3><div id="viewRow"><button id="btnTrees" class="chip" aria-pressed="true">Árboles</button><select id="lightSel" aria-label="Iluminación"><option value="manana">Luz de mañana</option><option value="mediodia" selected>Luz de mediodía</option><option value="tarde">Luz de atardecer</option></select></div>
+    <button id="btnPlan" class="primary">🧭 Planificar recorrido</button>
+    <h3>Entorno</h3><div id="viewRow"><button id="btnTrees" class="chip" aria-pressed="true">Árboles</button><select id="lightSel" aria-label="Iluminación"><option value="manana">Luz de mañana</option><option value="mediodia" selected>Luz de mediodía</option><option value="tarde">Luz de atardecer</option></select><select id="qualitySel" aria-label="Calidad de imagen"><option value="alta">Calidad alta</option><option value="ligera">Calidad ligera (más fluida)</option></select></div>
     <h3>Dificultad</h3><div class="chips" id="diffChips"></div>
     <select id="sectorSel" aria-label="Filtrar por sector"></select>
     <h3>Pistas (<span id="count"></span>)</h3><input type="search" id="search" placeholder="Buscar pista…" aria-label="Buscar pista"><div id="list"></div>
@@ -198,8 +213,10 @@
     <div id="controls">
       <button id="btnPause" class="primary">⏸ Pausar</button>
       <button id="btn1x">1x</button><button id="btn2x">2x</button><button id="btn5x">5x</button><button id="btn10x">10x</button>
-      <button id="btnCam">Cámara: casco</button>
-      <button id="btnAsk" aria-pressed="false">Parar en cruces</button>
+      <button id="btnCam" aria-label="Cambiar cámara">📷 casco</button>
+      <button id="btnAsk" aria-pressed="false"><span class="long">Parar en </span><span class="short">✋ </span>cruces</button>
+      <button id="btnSound" aria-pressed="false" aria-label="Sonido">🔇</button>
+      <button id="btnQ" aria-label="Calidad de imagen">HD</button>
       <button id="btnExit">✕ Salir</button>
     </div>
   </div>
@@ -215,6 +232,25 @@
     <div class="actions"><button id="btnFinish">Terminar recorrido</button></div>
   </div>
 </div>
+
+<!-- Planificador -->
+<div id="planDlg" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="planTitle">
+  <div class="panel modal">
+    <h2 id="planTitle">Planificar recorrido</h2>
+    <label class="f">Desde<select id="planFrom"></select></label>
+    <label class="f">Hasta<select id="planTo"></select></label>
+    <label class="f">Dificultad máxima<select id="planDiff"><option value="0">Sólo verdes</option><option value="1">Hasta azules</option><option value="2" selected>Hasta rojas</option><option value="3">Todas</option></select></label>
+    <div id="planStatus" aria-live="polite"></div>
+    <ol id="planList"></ol>
+    <div class="actions">
+      <button class="primary" id="btnPlanCalc">Calcular</button>
+      <button id="btnPlanGo" class="hidden">▶ Hacer el recorrido</button>
+      <button id="btnPlanMap" class="hidden">Ver en el mapa</button>
+      <button id="btnPlanClose">Cerrar</button>
+    </div>
+  </div>
+</div>
+<div id="planBar" class="panel hidden"><small id="planSummary"></small><div><button class="primary" id="btnBarGo">▶ Hacer recorrido</button><button id="btnBarEdit">Cambiar</button><button id="btnBarClear">Quitar</button></div></div>
 
 <!-- Menú principal -->
 <div id="menu" class="overlay hidden">
@@ -479,33 +515,85 @@ function buildTerrainMesh(){
   // Color por cota y pendiente: nieve, roca y monte bajo.
   const nor=g.attributes.normal, col=[];
   const snow=new THREE.Color(0xeef4fb), shade=new THREE.Color(0xc4d6ec),
-        rock=new THREE.Color(0x6f6a68), low=new THREE.Color(0x7d7a5c), c=new THREE.Color();
+        low=new THREE.Color(0x7d7a5c), c=new THREE.Color();
   for(let n=0;n<nor.count;n++){
     const i=n%r, k=Math.floor(n/r), x=lerp(X0,X1,i/GX), z=lerp(Z0,Z1,k/GZ), h=heights[n];
     const nz=noise(x/140,z/140);
     c.copy(snow).lerp(shade, clamp(.5+noise(x/420,z/420),0,1)*.6);
-    c.lerp(rock, smooth((.80-nor.getY(n)+nz*.07)/.16)*.9);
     c.lerp(low, smooth((2150-h+nz*90)/200));
     col.push(c.r,c.g,c.b);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
-  g.userData.base = new Float32Array(col);   // colores sin sombras, para reiluminar
+  g.setAttribute('shade', new THREE.Float32BufferAttribute(new Float32Array(nor.count),1));
   const mat=new THREE.MeshLambertMaterial({vertexColors:true}), alt=new THREE.Vector2(1/(SC*VE), BASE);
   // Curvas de nivel (cada 100 m, maestras cada 500 m), visibles sólo en el mapa 2D.
+  // La roca, el grano de la nieve y las sombras del relieve se calculan por píxel.
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uContour=uContour; sh.uniforms.uAlt={value:alt};
-    sh.vertexShader = 'uniform vec2 uAlt; varying float vAlt;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\n vAlt=position.y*uAlt.x+uAlt.y;');
-    sh.fragmentShader = 'uniform float uContour; varying float vAlt;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
+    Object.assign(sh.uniforms,{uContour, uAlt:{value:alt}, uNoise});
+    sh.vertexShader = 'attribute float shade; varying float vShade,vSlope; varying vec3 vW; uniform vec2 uAlt; varying float vAlt;\n' +
+      sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vAlt=position.y*uAlt.x+uAlt.y; vW=position; vShade=shade; vSlope=normal.y;');
+    // En calidad ligera sólo se lee una vez la textura por píxel.
+    sh.fragmentShader = `uniform float uContour; uniform sampler2D uNoise; varying float vAlt,vShade,vSlope; varying vec3 vW;\n` +
+      sh.fragmentShader.replace('#include <color_fragment>',
+      `#include <color_fragment>
+       vec3 n1=texture2D(uNoise,vW.xz*.21).rgb;
+       #if SNOW_DETAIL
+       vec3 n2=texture2D(uNoise,vW.xz*1.3+vec2(.37,vW.y*.9)).rgb, n3=texture2D(uNoise,vW.xz*9.).rgb;
+       #else
+       vec3 n2=n1.gbr, n3=vec3(.5);
+       #endif
+       // Roca en las laderas empinadas.
+       float rockK=smoothstep(0.,1.,(.80-vSlope+(n1.r-.5)*.12+(n2.g-.5)*.08)/.15)*smoothstep(2050.,2300.,vAlt);
+       vec3 rockC=mix(vec3(.080,.072,.070),vec3(.235,.205,.185),clamp(n2.r*1.9-.45+(n1.g-.5)*.6,0.,1.));
+       rockC=mix(rockC,vec3(.72,.78,.86),smoothstep(.66,.82,n2.b)*(1.-smoothstep(.45,.85,rockK))); // neveros entre piedras
+       diffuseColor.rgb*=1.+(n1.g-.5)*.08+(n2.r-.5)*.08;
+       diffuseColor.rgb=mix(diffuseColor.rgb,rockC,rockK*.94);
+       diffuseColor.rgb*=vec3(1.-.46*vShade,1.-.37*vShade,1.-.19*vShade);`)
+    .replace('#include <normal_fragment_maps>',
+      `#include <normal_fragment_maps>
+       #if SNOW_DETAIL
+       {
+         float hb=n1.r*.016+n2.r*(.012+rockK*.06)+n3.g*.0018;
+         vec3 dpx=dFdx(-vViewPosition), dpy=dFdy(-vViewPosition), r1=cross(dpy,normal), r2=cross(normal,dpx);
+         float det=dot(dpx,r1);
+         normal=normalize(abs(det)*normal - sign(det)*(dFdx(hb)*r1+dFdy(hb)*r2));
+       }
+       #endif`)
+    .replace('#include <dithering_fragment>',
       `#include <dithering_fragment>
+       #if SNOW_DETAIL
+       // Destellos de la nieve cercana.
+       gl_FragColor.rgb+=(1.-uContour)*(1.-rockK)*(1.-smoothstep(.6,3.5,length(vViewPosition)))*(1.-vShade)*.35*step(.86,n3.g)*step(.62,n3.r);
+       #endif
        float f=vAlt/100., g=vAlt/500.;
        float minor=1.-smoothstep(0.,1.2,abs(fract(f-.5)-.5)/fwidth(f));
        float major=1.-smoothstep(0.,2.0,abs(fract(g-.5)-.5)/fwidth(g));
        gl_FragColor.rgb=mix(gl_FragColor.rgb, vec3(.16,.27,.45), max(minor*.35,major*.7)*uContour);`);
   };
-  return new THREE.Mesh(g, mat);
+  mat.defines={SNOW_DETAIL:state.quality==='ligera'?0:1};
+  const mesh=new THREE.Mesh(g, mat); mesh.receiveShadow=true;
+  return mesh;
 }
 const uContour = {value:0};
+/* Textura de ruido repetible, generada al vuelo (grano de nieve, roca y nubes). */
+function noiseTexture(){
+  const S=256, data=new Uint8Array(S*S*4);
+  const value=(x,y,period,seed)=>{ const fx=x*period/S, fy=y*period/S, i=Math.floor(fx), j=Math.floor(fy), u=smooth(fx-i), v=smooth(fy-j);
+    const h=(a,b)=>hash((a%period)+seed,(b%period)+seed*3);
+    return lerp(lerp(h(i,j),h(i+1,j),u), lerp(h(i,j+1),h(i+1,j+1),u), v); };
+  for(let y=0;y<S;y++) for(let x=0;x<S;x++){
+    const k=(y*S+x)*4;
+    data[k]  =255*(value(x,y,8,1)*.5+value(x,y,16,2)*.27+value(x,y,32,3)*.15+value(x,y,64,4)*.08);
+    data[k+1]=255*(value(x,y,64,5)*.55+value(x,y,128,6)*.45);
+    data[k+2]=255*(value(x,y,5,7)*.55+value(x,y,13,8)*.3+value(x,y,37,9)*.15);
+    data[k+3]=255;
+  }
+  const t=new THREE.DataTexture(data,S,S); t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.magFilter=THREE.LinearFilter; t.minFilter=THREE.LinearMipmapLinearFilter; t.generateMipmaps=true; t.anisotropy=1; t.needsUpdate=true;
+  return t;
+}
+const uNoise = {value:noiseTexture()};
 
 /* Sombras del relieve: desde cada punto se avanza hacia el sol buscando obstáculos.
    Devuelve 0 (al sol) .. 1 (en sombra). */
@@ -522,12 +610,39 @@ function shadeAt(x,z,h){
   return clamp(over,0,1);
 }
 function bakeTerrainLight(){
-  const g=terrainMesh.geometry, col=g.attributes.color, base=g.userData.base, r=GX+1;
-  for(let n=0;n<col.count;n++){
-    const x=lerp(X0,X1,(n%r)/GX), z=lerp(Z0,Z1,Math.floor(n/r)/GZ), s=shadeAt(x,z,heights[n]);
-    col.setXYZ(n, base[n*3]*(1-.42*s), base[n*3+1]*(1-.34*s), base[n*3+2]*(1-.18*s));
+  const sh=terrainMesh.geometry.attributes.shade, r=GX+1;
+  for(let n=0;n<sh.count;n++)
+    sh.setX(n, shadeAt(lerp(X0,X1,(n%r)/GX), lerp(Z0,Z1,Math.floor(n/r)/GZ), heights[n]));
+  sh.needsUpdate=true;
+}
+
+/* Montañas lejanas alrededor del mapa, para que no se corte de golpe. Son decorativas. */
+let backdrop=null;
+function buildBackdrop(){
+  disposeObj(backdrop);
+  const edge=[], r=GX+1;
+  for(let i=0;i<GX;i+=2) edge.push([i,0]);
+  for(let k=0;k<GZ;k+=2) edge.push([GX,k]);
+  for(let i=GX;i>0;i-=2) edge.push([i,GZ]);
+  for(let k=GZ;k>0;k-=2) edge.push([0,k]);
+  const D=[0,250,600,1100,1800,2800,4200,6200,9000,13000], cx=(X0+X1)/2, cz=(Z0+Z1)/2, n=edge.length;
+  const pos=[], col=[], idx=[], c=new THREE.Color(), snow=new THREE.Color(0xe6eef8), low=new THREE.Color(0x7d7a5c), rock=new THREE.Color(0x77706c);
+  D.forEach((d,j)=>edge.forEach(([i,k])=>{
+    const ex=lerp(X0,X1,i/GX), ez=lerp(Z0,Z1,k/GZ), l=Math.hypot(ex-cx,ez-cz)||1;
+    const x=ex+(ex-cx)/l*d, z=ez+(ez-cz)/l*d, eh=heights[k*r+i];
+    const far=lerp(eh,2150,smooth(d/9000)) + noise(x/2300,z/2300)*520 + (1-Math.abs(noise(x/900,z/900)))*300 + noise(x/330,z/330)*70 - 200;
+    const h=lerp(eh,far,smooth(d/1600)) - (j===D.length-1?900:0);
+    const v=toV(x,h,z); pos.push(v.x,v.y,v.z);
+    const nz=noise(x/500,z/500);
+    c.copy(snow).lerp(rock, smooth((noise(x/380,z/380)-.15)/.4)*.7).lerp(low, smooth((2150-h+nz*160)/260)); col.push(c.r,c.g,c.b);
+  }));
+  for(let j=0;j<D.length-1;j++) for(let i=0;i<n;i++){
+    const a=j*n+i, b=j*n+(i+1)%n, e=a+n, f=b+n; idx.push(a,b,e, b,f,e);
   }
-  col.needsUpdate=true;
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));
+  g.setIndex(idx); g.computeVertexNormals();
+  backdrop=new THREE.Mesh(g,new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide})); scene.add(backdrop);
 }
 
 /* =====================================================================
@@ -545,7 +660,10 @@ scene.background = new THREE.Color(SKY);
 scene.fog = new THREE.Fog(SKY, 70, 190);
 const camera = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, .02, 600);
 const hemi = new THREE.HemisphereLight(0xe4f1ff, 0x55606e, 1.5); scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xfff0d8, 1.7); scene.add(sun);
+const sun = new THREE.DirectionalLight(0xfff0d8, 1.7); scene.add(sun, sun.target);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFShadowMap;
+sun.shadow.mapSize.set(1536,1536); Object.assign(sun.shadow.camera,{left:-8,right:8,top:8,bottom:-8,near:1,far:80});
+sun.shadow.bias=-.0004; sun.shadow.normalBias=.012; sun.shadow.camera.updateProjectionMatrix();
 
 /* Ambientes de luz. dir apunta hacia el sol (x = este, z = sur). */
 const LIGHTS = {
@@ -556,11 +674,19 @@ const LIGHTS = {
 /* Cúpula de cielo con degradado y disco solar; acompaña a la cámara. */
 const sky = new THREE.Mesh(new THREE.SphereGeometry(400,24,12), new THREE.ShaderMaterial({
   side:THREE.BackSide, depthWrite:false, fog:false,
-  uniforms:{top:{value:new THREE.Color()}, horizon:{value:new THREE.Color()}, sunCol:{value:new THREE.Color()}, dir:{value:new THREE.Vector3()}},
+  uniforms:{uNoise, uTime:{value:0}, uClouds:{value:1}, top:{value:new THREE.Color()}, horizon:{value:new THREE.Color()}, sunCol:{value:new THREE.Color()}, dir:{value:new THREE.Vector3()}},
   vertexShader:'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader:`uniform vec3 top,horizon,sunCol,dir; varying vec3 vP;
+  fragmentShader:`uniform vec3 top,horizon,sunCol,dir; uniform sampler2D uNoise; uniform float uTime,uClouds; varying vec3 vP;
     void main(){ vec3 d=normalize(vP); vec3 c=mix(horizon,top,pow(clamp(d.y*2.2,0.,1.),.8));
-      float a=max(dot(d,dir),0.); c+=sunCol*(pow(a,900.)*1.2+pow(a,24.)*.18);
+      float a=max(dot(d,dir),0.);
+      if(uClouds>.5 && d.y>0.){
+        vec2 q=d.xz/(d.y+.16);
+        float n=texture2D(uNoise,q*.11+vec2(uTime*.0016,0.)).b*.68+texture2D(uNoise,q*.37-vec2(0.,uTime*.0027)).r*.32;
+        float cl=smoothstep(.52,.76,n)*smoothstep(.015,.22,d.y);
+        vec3 cc=mix(horizon,mix(vec3(1.),sunCol,.45),.7)+sunCol*pow(a,6.)*.2;
+        c=mix(c,cc,cl*.82);
+      }
+      c+=sunCol*(pow(a,900.)*1.2+pow(a,24.)*.18);
       gl_FragColor=vec4(c,1.);
       #include <colorspace_fragment>
     }`
@@ -610,11 +736,25 @@ function buildPisteMeshes(p){
 }
 function disposeObj(o){ if(!o) return; scene.remove(o); o.geometry.dispose(); o.material.dispose(); }
 
+/* Nieve pisada: surcos del pisapistas a lo largo del sentido de bajada. */
+function groomed(p){
+  const cv=document.createElement('canvas'); cv.width=cv.height=128;
+  const c=cv.getContext('2d');
+  for(let x=0;x<128;x++){ const v=Math.round(230+11*Math.sin(x/128*Math.PI*2*16)+hash(x,3)*7); c.fillStyle=`rgb(${v-14},${v},${Math.min(v+14,255)})`; c.fillRect(x,0,1,128); }
+  for(let i=0;i<260;i++){ c.fillStyle=`rgba(120,160,205,${.10+hash(i,1)*.18})`; c.fillRect(hash(i,2)*128,hash(i,4)*128,1+hash(i,6)*5,2); }
+  const map=new THREE.CanvasTexture(cv); map.colorSpace=THREE.SRGBColorSpace; map.wrapS=map.wrapT=THREE.RepeatWrapping; map.anisotropy=8;
+  const Mat=state.quality==='ligera'?THREE.MeshBasicMaterial:THREE.MeshLambertMaterial;
+  const mat=new Mat({map, transparent:true, opacity:.78, side:THREE.DoubleSide, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-3, polygonOffsetUnits:-3});
+  const m=ribbon(p,-24,24,.025,mat), n=m.geometry.attributes.position.count, rows=n/5, uv=new Float32Array(n*2);
+  for(let i=0;i<n;i++){ uv[i*2]=(i%5)/4*3; uv[i*2+1]=Math.floor(i/5)/(rows-1)*p.length/22; }
+  m.geometry.setAttribute('uv',new THREE.BufferAttribute(uv,2)); m.geometry.computeVertexNormals(); m.receiveShadow=true;
+  return m;
+}
 /* Pista "pisada" y balizas, sólo durante la bajada. */
 let rideProps = [];
 function buildRideProps(p,from=0){
   clearRideProps();
-  rideProps.push(ribbon(p,-24,24,.025, flat(0xbfdcf7,.55,1)));
+  rideProps.push(groomed(p));
   rideProps.push(ribbon(p,-27,-24,.04, flat(DIFF[p.diff].color,.9,2)));
   rideProps.push(ribbon(p, 24, 27,.04, flat(DIFF[p.diff].color,.9,2)));
   // Marcas en la nieve y balizas laterales: dan sensación de velocidad.
@@ -637,6 +777,7 @@ function buildRideProps(p,from=0){
   }
   let b=0;
   for(let i=0;i<n;i++){ const f=frame(i*20+10); for(let j=0;j<3;j++) put(marks,b++,f,(hash(i,j)-.5)*40,.027,.12); }
+  poles.castShadow=heads.castShadow=true;
   scene.add(poles,heads,caps,marks); rideProps.push(poles,heads,caps,marks);
   if(from<40) buildArch(p,48,'SALIDA',frame);
   buildArch(p,p.length,'META',frame);
@@ -711,7 +852,7 @@ function buildTrees(lifts){
   const d=new THREE.Object3D();
   list.forEach(([x,z,h],i)=>{ const size=.09+hash(x,z)*.08; d.position.copy(toV(x,h,z)); d.position.y-=.005;
     d.rotation.y=hash(z,x)*6.28; d.scale.set(size*.8,size,size*.8); d.updateMatrix(); trees.setMatrixAt(i,d.matrix); });
-  trees.count=list.length; trees.userData.pos=list; scene.add(trees);
+  trees.castShadow=true; trees.count=list.length; trees.userData.pos=list; scene.add(trees);
 }
 function lightTrees(){
   const c=new THREE.Color();
@@ -760,12 +901,12 @@ function buildLifts(lifts){
   const arms=new THREE.InstancedMesh(merged([[box(.082,.007,.012),0xd9a520]]),mat(),towers.length||1);
   towers.forEach((t,i)=>{ d.position.copy(t.v); d.rotation.set(0,t.ang,0); d.scale.set(.12,t.h,.12); d.updateMatrix(); tw.setMatrixAt(i,d.matrix);
     d.position.y+=t.h; d.scale.set(1,1,1); d.updateMatrix(); arms.setMatrixAt(i,d.matrix); });
-  tw.count=arms.count=towers.length; liftGroup.add(tw,arms);
+  tw.castShadow=arms.castShadow=true; tw.count=arms.count=towers.length; liftGroup.add(tw,arms);
   const shapes={ chair:merged([[box(.003,.042,.003,0,-.021),0x333a44],[box(.036,.004,.014,0,-.043),0x1d4f9e],[box(.036,.016,.003,0,-.035,-.007),0x1d4f9e]]),
                  cabin:merged([[box(.003,.025,.003,0,-.012),0x333a44],[box(.03,.034,.036,0,-.042),0xc9302c],[box(.031,.012,.037,0,-.036),0x1d2733]]) };
   Object.entries(seats).forEach(([kind,list])=>{
     if(!list.length){ shapes[kind].dispose(); return; }
-    const m=new THREE.InstancedMesh(shapes[kind],mat(),list.length); m.frustumCulled=false; liftGroup.add(m); chairs.push({m,list});
+    const m=new THREE.InstancedMesh(shapes[kind],mat(),list.length); m.frustumCulled=false; m.castShadow=true; liftGroup.add(m); chairs.push({m,list});
   });
   moveChairs(0);
 }
@@ -823,7 +964,7 @@ function buildBuildings(list, lifts){
         if(houseSpots.some(q=>Math.hypot(q[0]-x,q[1]-z)<25)) return;
         house(x,z,.11,.07,.16,Math.atan2(o[0]-x,o[1]-z),0x4a5a70); }); });
   }
-  if(parts.length){ houses=new THREE.Mesh(merged(parts), new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide})); scene.add(houses); }
+  if(parts.length){ houses=new THREE.Mesh(merged(parts), new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide})); houses.castShadow=houses.receiveShadow=true; scene.add(houses); }
 }
 
 /* ---------- Orientación durante la bajada ---------- */
@@ -882,7 +1023,7 @@ function buildGuides(p){
     const g=merged([[new THREE.CylinderGeometry(.003,.003,.08,5).translate(0,.04,0),0x2b2f36],[new THREE.SphereGeometry(.014,8,6).translate(0,.085,0),DIFF[diff].color]]);
     const m=new THREE.InstancedMesh(g,new THREE.MeshLambertMaterial({vertexColors:true}),spots.length), d=new THREE.Object3D();
     spots.forEach((q,i)=>{ d.position.copy(toV(q.x,groundAlt(q.x,q.z),q.z)); d.updateMatrix(); m.setMatrixAt(i,d.matrix); });
-    scene.add(m); rideProps.push(m);
+    m.castShadow=true; scene.add(m); rideProps.push(m);
   });
   buildRefs((x,z,r)=>{ for(let s=0;s<=p.length;s+=40) if(dist2(sample(p,s),x,z)<r) return true; return false; });
 }
@@ -930,6 +1071,117 @@ function setLight(name){
   scene.background.set(L.horizon); scene.fog.color.set(L.horizon);
   const u=sky.material.uniforms; u.top.value.set(L.top); u.horizon.value.set(L.horizon); u.sunCol.value.set(L.sun); u.dir.value.copy(sunDir);
   if(terrainMesh){ bakeTerrainLight(); lightTrees(); }
+}
+
+/* ---------- Calidad de imagen ---------- */
+function setQuality(q, remember){
+  state.quality=q; const hi=q==='alta';
+  renderer.setPixelRatio(Math.min(devicePixelRatio, hi?2:1.25)); renderer.setSize(innerWidth,innerHeight);
+  if(terrainMesh){ terrainMesh.material.defines.SNOW_DETAIL=hi?1:0; terrainMesh.material.needsUpdate=true; }
+  sky.material.uniforms.uClouds.value=hi?1:0;
+  $('qualitySel').value=q; $('btnQ').textContent=hi?'HD':'Ligera';
+  if(remember) try{ localStorage.setItem('sn-calidad',q); }catch{}
+}
+function defaultQuality(){
+  try{ const q=localStorage.getItem('sn-calidad'); if(q==='alta'||q==='ligera') return q; }catch{}
+  return matchMedia('(pointer:coarse), (max-width:760px)').matches ? 'ligera' : 'alta';
+}
+/* Las sombras proyectadas sólo en calidad alta y alrededor de quien baja. */
+const ahead=new THREE.Vector3();
+function placeSun(){
+  const on=state.quality==='alta' && riding();
+  sun.castShadow=on;
+  if(on){ camera.getWorldDirection(ahead); ahead.multiplyScalar(5).add(camera.position); } else ahead.set(0,0,0);
+  sun.target.position.copy(ahead); sun.position.copy(sunDir).multiplyScalar(on?40:60).add(ahead);
+}
+
+/* ---------- Esquís, bastones y nieve que salta ---------- */
+const fx=new THREE.Scene(), fxCam=new THREE.PerspectiveCamera(60,1,.05,20);
+fx.add(new THREE.HemisphereLight(0xffffff,0x6d7f99,1.6));
+const fxSun=new THREE.DirectionalLight(0xfff2dd,1.4); fxSun.position.set(-1,2,1); fx.add(fxSun);
+const lambert=color=>new THREE.MeshLambertMaterial({color});
+const skis=[-1,1].map(side=>{
+  const g=new THREE.Group(), geo=new THREE.BoxGeometry(.085,.016,1.5,2,1,30), a=geo.attributes.position;
+  for(let i=0;i<a.count;i++){ const z=a.getZ(i), tip=Math.max((-z-.5)/.25,0);       // espátula curvada y estrecha en la punta
+    a.setY(i,a.getY(i)+tip*tip*.13); a.setX(i,a.getX(i)*(1-.6*tip*tip*tip)*(1-.12*(1-Math.min(Math.abs(z)/.5,1)))); }
+  geo.computeVertexNormals();
+  g.add(new THREE.Mesh(geo,lambert(0x14233b)));
+  const stripe=new THREE.Mesh(new THREE.BoxGeometry(.018,.004,.8).translate(0,.011,-.08),lambert(0x35c3ff)); g.add(stripe);
+  const binding=new THREE.Mesh(new THREE.BoxGeometry(.075,.05,.26).translate(0,.033,.38),lambert(0x30353d)); g.add(binding);
+  g.userData.side=side; fx.add(g); return g;
+});
+const poles=[-1,1].map(side=>{
+  const g=new THREE.Group(), from=new THREE.Vector3(0,0,0), to=new THREE.Vector3(side*.16,-.62,.30);
+  const len=from.distanceTo(to), rod=new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,len,8),lambert(0x2c3440));
+  rod.position.copy(to).multiplyScalar(.5); rod.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), from.clone().sub(to).normalize()); g.add(rod);
+  const glove=new THREE.Mesh(new THREE.SphereGeometry(.036,12,10),lambert(0xc9302c)); glove.scale.set(1,.85,1.25); g.add(glove);
+  const arm=new THREE.Mesh(new THREE.CylinderGeometry(.027,.042,.26,10),lambert(0x1d4f9e));
+  arm.position.set(side*.05,-.065,.11); arm.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), new THREE.Vector3(-side*.4,.5,-.85).normalize()); g.add(arm);
+  g.userData.side=side; fx.add(g); return g;
+});
+const FLAKES=220, flakePos=new Float32Array(FLAKES*3).fill(-99), flakeVel=new Float32Array(FLAKES*3), flakeLife=new Float32Array(FLAKES);
+const flakeGeo=new THREE.BufferGeometry(); flakeGeo.setAttribute('position',new THREE.BufferAttribute(flakePos,3));
+const dot=document.createElement('canvas'); dot.width=dot.height=32;
+{ const c=dot.getContext('2d'), g=c.createRadialGradient(16,16,2,16,16,15); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(1,'rgba(235,245,255,0)'); c.fillStyle=g; c.fillRect(0,0,32,32); }
+const flakes=new THREE.Points(flakeGeo,new THREE.PointsMaterial({size:.04,map:new THREE.CanvasTexture(dot),transparent:true,depthWrite:false}));
+flakes.frustumCulled=false; fx.add(flakes);
+const feel={phase:0, lean:0, carve:0, next:0};
+const skiing = () => state.mode==='ride' && !state.ride.lift && state.ride.cam==='casco';
+function updateSkis(dt){
+  const r=state.ride, moving=!r.paused, speed=clamp(r.v/16,0,1);
+  if(moving && !reduceMotion) feel.phase+=dt*(1.6+speed*2.2);
+  const lean=reduceMotion?0:clamp(Math.sin(feel.phase)*.55*speed - camState.roll*3.2, -1, 1);
+  feel.carve=moving?Math.abs(lean-feel.lean)/Math.max(dt,.016):0; feel.lean=lean;
+  const aspect=innerWidth/innerHeight, half=Math.min(.66, aspect*.54);
+  skis.forEach(g=>{ const k=g.userData.side;
+    g.position.set(k*.15+lean*.09, -.5, -1.12); g.rotation.set(0, -lean*.3+k*.012, -lean*.32);
+  });
+  poles.forEach(g=>{ const k=g.userData.side, bob=reduceMotion?0:Math.sin(feel.phase+k*1.4)*.025*speed;
+    g.position.set(k*half+lean*.04, -.39+bob-Math.max(k*lean,0)*.05, -1.02); g.rotation.set(-bob*2, 0, -lean*.12);
+  });
+  // Nieve que levantan los cantos al girar.
+  if(moving && !reduceMotion) for(let n=Math.floor(Math.abs(lean)*speed*9+speed*1.5);n>0;n--){
+    const i=feel.next=(feel.next+1)%FLAKES, out=Math.sign(lean)||(n%2?1:-1), rnd=()=>Math.random();
+    flakePos.set([out*(.17+rnd()*.07)+lean*.09, -.5, -.75-rnd()*.5], i*3);
+    flakeVel.set([out*(.3+rnd()*.9), .25+rnd()*.7*Math.abs(lean), .2+rnd()*.7], i*3); flakeLife[i]=.35+rnd()*.35;
+  }
+  if(moving) for(let i=0;i<FLAKES;i++){
+    if(flakeLife[i]<=0) continue;
+    flakeLife[i]-=dt; flakeVel[i*3+1]-=2.4*dt;
+    for(let j=0;j<3;j++) flakePos[i*3+j]+=flakeVel[i*3+j]*dt;
+    if(flakeLife[i]<=0) flakePos[i*3+1]=-99;
+  }
+  flakeGeo.attributes.position.needsUpdate=true;
+}
+function renderSkis(){
+  const w=innerWidth, h=innerHeight;
+  fxCam.aspect=w/h; fxCam.fov=w<h?70:60;
+  // Se sube la imagen para que los esquís asomen por encima de los mandos.
+  fxCam.setViewOffset(w,h,0,($('bottomHud').offsetHeight||0)*.75,w,h);
+  renderer.autoClear=false; renderer.clearDepth(); renderer.render(fx,fxCam); renderer.autoClear=true;
+}
+
+/* ---------- Sonido (viento y esquís), generado en el navegador ---------- */
+let audio=null;
+function toggleSound(){
+  if(audio){ audio.ctx.close(); audio=null; }
+  else {
+    const Ctx=window.AudioContext||window.webkitAudioContext; if(!Ctx) return;
+    const ctx=new Ctx(), buf=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+    const voice=(type,freq)=>{ const src=ctx.createBufferSource(), f=ctx.createBiquadFilter(), g=ctx.createGain();
+      src.buffer=buf; src.loop=true; f.type=type; f.frequency.value=freq; g.gain.value=0; src.connect(f).connect(g).connect(ctx.destination); src.start(0,Math.random()); return {f,g}; };
+    audio={ctx, wind:voice('lowpass',400), snow:voice('bandpass',2600)}; ctx.resume();
+  }
+  $('btnSound').textContent=audio?'🔊':'🔇'; $('btnSound').classList.toggle('on',!!audio); $('btnSound').setAttribute('aria-pressed',!!audio);
+}
+function updateSound(){
+  if(!audio) return;
+  const r=state.ride, on=state.mode==='ride'&&!r.paused&&!document.hidden, ski=on&&!r.lift, t=audio.ctx.currentTime;
+  const speed=ski?clamp(r.v/18,0,1):0;
+  audio.wind.g.gain.setTargetAtTime(on?(ski?.05+speed*.3:.05):0, t, .15);
+  audio.wind.f.frequency.setTargetAtTime(280+speed*900, t, .2);
+  audio.snow.g.gain.setTargetAtTime(ski?speed*(.025+Math.min(feel.carve,1.5)*.07):0, t, .08);
 }
 
 /* ---------- Mapa 2D ---------- */
@@ -1057,11 +1309,12 @@ function applyFilters(){
 }
 function paintPistes(){
   if(liftGroup) liftGroup.visible = state.lifts;
+  if(routeGroup) routeGroup.visible = !riding();
   PISTES.forEach(p=>{
     const sel=state.selected===p.id;
     p.line.visible = !riding() && listed(p);
     p.halo.visible = !riding() && sel;
-    p.line.material.opacity = !state.selected||sel ? .95 : .35;
+    p.line.material.opacity = routeGroup ? .22 : !state.selected||sel ? .95 : .35;
   });
 }
 const metric=(label,value)=>`<div class="metric"><label>${label}</label><b>${value}</b></div>`;
@@ -1071,6 +1324,7 @@ function setSideCollapsed(c){
   $('toggleSide').textContent=c?'Pistas':'Ocultar'; $('toggleSide').setAttribute('aria-expanded',!c);
 }
 function selectPiste(id){
+  disposeRoute(); $('planBar').classList.add('hidden');
   const p=byId(id); state.selected=id; state.mode='explore';
   $('cardName').textContent=p.name; $('cardDot').className='dot '+p.diff;
   $('cardSector').textContent=`${p.sector.startsWith('Zona')||p.sector==='Sierra Nevada'?'':'Sector '}${p.sector} · Pista ${DIFF[p.diff].label.toLowerCase()}`;
@@ -1185,19 +1439,23 @@ function cameraGoal(p, s){
 /* Empieza un recorrido en la pista seleccionada. */
 function startRide(){
   const p=byId(state.selected); if(!p) return;
+  beginRide(); Object.assign(state.ride,{start:p.id, plan:null, lastPlan:null});
+  enterTrack(p,0,true);
+  setPaused(false); setMult(state.ride.mult); updateHud(p); updateRideCamera(p,1);
+}
+function beginRide(){
   state.mode='ride'; state.tween=null; state.tween2=null; syncControls();
-  Object.assign(state.ride,{s:0,t:0,wall:0,v:0,vmax:0,paused:false,segment:-1,lift:null,from:0,legT:0,legs:[],start:p.id});
-  ['side','card','menu','summary','routeDlg'].forEach(i=>$(i).classList.add('hidden'));
+  Object.assign(state.ride,{s:0,t:0,wall:0,v:0,vmax:0,paused:false,segment:-1,lift:null,from:0,legT:0,legs:[],goalAt:null});
+  ['side','card','menu','summary','routeDlg','planBar','planDlg'].forEach(i=>$(i).classList.add('hidden'));
   $('hud').classList.remove('hidden'); document.activeElement?.blur();
   camera.clearViewOffset(); uContour.value=0;
   camera.fov = camera.aspect<1?80:68; camera.updateProjectionMatrix();
-  enterTrack(p,0,true);
-  setPaused(false); setMult(state.ride.mult); updateHud(p); updateRideCamera(p,1);
+  paintPistes();
 }
 /* Prepara una pista (desde la distancia s) dentro del recorrido en curso. */
 function enterTrack(p,s,snap){
   const r=state.ride;
-  state.selected=p.id; Object.assign(r,{s,from:s,legT:r.t,segment:-1,lift:null,pending:null,asked:new Set()});
+  state.selected=p.id; Object.assign(r,{s,from:s,legT:r.t,segment:-1,lift:null,pending:null,goalAt:null,asked:new Set()});
   buildRideProps(p,s); buildGuides(p); paintPistes();
   r.junctions=findJunctions(p).filter(j=>j.s>s+40);
   hideChoice();
@@ -1221,7 +1479,7 @@ function stepRide(dt){
   if(r.paused) return;
   // A velocidades altas se integra en pasos cortos para que la física no cambie.
   let pending=dt*r.mult;
-  const stop=r.pending?r.pending.s:p.length;
+  const stop=Math.min(r.pending?r.pending.s:p.length, r.goalAt??p.length);
   while(pending>1e-6 && r.s<stop){
     const sim=Math.min(pending,.1); pending-=sim;
     // Velocidad objetivo según la pendiente, con arranque progresivo.
@@ -1233,7 +1491,10 @@ function stepRide(dt){
     r.t += used; r.wall += used/r.mult; r.vmax=Math.max(r.vmax,v);
   }
   updateHud(p);
+  // Si se pasa de largo el desvío previsto, se abandona la ruta planificada.
+  if(r.plan){ const ex=r.plan.steps[r.plan.i].exit; if(ex.at==='mid' && r.s>ex.s+1){ r.plan=null; r.goalAt=null; } }
   if(r.pending && r.s>=r.pending.s) takeOption(r.pending);
+  else if(r.goalAt!==null && r.s>=r.goalAt) endRoute(true);
   else if(r.s>=p.length) finishRide();
   else updateChoice(p);
 }
@@ -1337,11 +1598,11 @@ function findJunctions(p){
   return list.filter((j,i)=>!list.slice(0,i).some(k=>key(k)===key(j) && j.s-k.s<250));
 }
 /* Cómo se puede seguir desde un punto: final de pista o llegada de un remonte. */
-function optionsFrom(x,z,alt,{skipTrack,skipLift}={}){
-  for(const radius of [150,450]){
+function optionsFrom(x,z,alt,{skipTrack,skipLift,allow,limit=6,radii=[150,450]}={}){
+  for(const radius of radii){
     const tracks=[], lifts=[];
     for(const o of PISTES){
-      if(o===skipTrack || !nearBox(o,x,z,radius)) continue;
+      if(o===skipTrack || (allow&&!allow(o)) || !nearBox(o,x,z,radius)) continue;
       let best=null;
       for(let k=0;k<=N;k+=2){ const t=k*o.ds; if(o.length-t<120) break;
         const d=Math.hypot(o.xz[k][0]-x,o.xz[k][1]-z);
@@ -1356,7 +1617,7 @@ function optionsFrom(x,z,alt,{skipTrack,skipLift}={}){
     }); });
     const near=(a,b)=>a.walk-b.walk, seen=new Set();
     const unique=tracks.sort(near).filter(t=>!seen.has(baseName(t.track))&&seen.add(baseName(t.track)));
-    const out=[...unique.slice(0,6),...lifts.sort(near).slice(0,4)];
+    const out=[...unique.slice(0,limit),...lifts.sort(near).slice(0,4)];
     if(out.length) return out;
   }
   return [];
@@ -1384,7 +1645,10 @@ function updateChoice(p){
     ahead.forEach(j=>{ const b=optionButton(j,'',()=>choose(j)); b.classList.toggle('on',r.pending===j); b.j=j; box.appendChild(b); });
     $('choice').classList.remove('hidden');
   }
-  $('choiceTitle').textContent=r.pending?`Cambiarás a ${r.pending.name}`:'Cruce a la vista: elige (← ↑ →)';
+  const planned=r.plan?.steps[r.plan.i].exit;
+  $('choiceTitle').textContent=r.plan
+    ? (planned.at==='mid' ? (r.pending===planned.opt?`Ruta: cambia a ${r.pending.name}`:'Te sales de la ruta') : (r.pending?'Te sales de la ruta':`Ruta hasta ${r.plan.name}: sigue recto`))
+    : r.pending?`Cambiarás a ${r.pending.name}`:'Cruce a la vista: elige (← ↑ →)';
   [...$('choiceOpts').children].forEach(b=>{ if(b.j) b.querySelector('small').textContent=`${b.j.side>0?'→':'←'} a ${fmt(Math.max(0,b.j.s-r.s))} m · ${b.j.type==='lift'?b.j.detail.split(' · ')[0]:DIFF[b.j.track.diff].label.toLowerCase()}`; });
   $('choice').style.bottom=($('bottomHud').offsetHeight+20)+'px';
   if(r.ask && !r.pending && ahead.some(j=>!r.asked.has(j))){ ahead.forEach(j=>r.asked.add(j)); setPaused(true); }
@@ -1412,9 +1676,149 @@ function takeOption(o){
   closeLeg(); hideChoice(); $('routeDlg').classList.add('hidden');
   const r=state.ride, resume=state.mode==='choose';
   state.mode='ride'; $('hud').classList.remove('hidden');
-  if(o.type==='lift') enterLift(o); else { r.v=Math.min(r.v,12); enterTrack(o.track,o.t,resume&&o.walk>120); updateHud(o.track); }
-  setPaused(false);
+  if(r.plan){ if(r.plan.steps[r.plan.i].exit.opt===o) r.plan.i++; else r.plan=null; }
+  if(o.type==='lift') enterLift(o); else { r.v=Math.min(r.v,12); enterTrack(o.track,o.t,resume&&o.walk>120); }
+  armPlan(); setPaused(false);
+  if(o.type!=='lift') updateHud(o.track);
 }
+/* ---------- Planificador ---------- */
+const junctionCache=new Map();
+const junctionsOf = t => junctionCache.get(t.id) || junctionCache.set(t.id,findJunctions(t)).get(t.id);
+const RANK={verde:0,azul:1,roja:2,negra:3,sin:3};
+const SKI_SPEED=8;
+/* Dijkstra sobre "estar en una pista desde la distancia s" o "ir en un remonte".
+   El coste es tiempo estimado, con una penalización por enlaces y por bajar en remonte. */
+function planRoute(from,to,maxRank){
+  const allow = t => RANK[t.diff]<=maxRank;
+  const queue=[], done=new Set();
+  const push=n=>{ let lo=0,hi=queue.length; while(lo<hi){ const m=(lo+hi)>>1; if(queue[m].cost>n.cost) lo=m+1; else hi=m; } queue.splice(lo,0,n); };
+  const goalPlace = to.type==='place' ? to.poi : null, goalTrack = to.type==='track' ? to.track : null;
+  const toNode=(o,prev,cost)=>{
+    cost+=(o.walk||0)/1.2+(prev?20:0);
+    if(o.type==='lift') push({kind:'lift',route:o.route,name:o.name,prev,via:o,cost});
+    else if(allow(o.track)) push({kind:'track',track:o.track,s0:o.t,prev,via:o,cost});
+  };
+  if(from.type==='track'){ if(!allow(from.track)) return null; push({kind:'track',track:from.track,s0:0,prev:null,cost:0}); }
+  else {
+    const q=from.poi, alt=groundAlt(q.x,q.z);
+    optionsFrom(q.x,q.z,alt,{allow,limit:20,radii:[450,900]}).forEach(o=>toNode(o,null,0));
+  }
+  let guard=0;
+  while(queue.length && guard++<6000){
+    const n=queue.pop();
+    if(n.kind==='goal') return buildPlan(n,to);
+    const key=n.kind==='track'?`T${n.track.id}:${Math.round(n.s0/60)}`:`L${world.lifts.indexOf(n.route.l)}:${n.route.dir}`;
+    if(done.has(key)) continue; done.add(key);
+    const finish=(cost,exit)=>push({kind:'goal',cost,prev:n,exit});
+    if(n.kind==='track'){
+      const t=n.track, time=s=>Math.max(s-n.s0,0)/SKI_SPEED;
+      if(goalPlace){
+        for(let s=n.s0;s<=t.length;s+=20){ const c=sample(t,s);
+          if(dist2(goalPlace,c.x,c.z)<220){ // se avanza hasta el punto más cercano
+            let best=s, bd=dist2(goalPlace,c.x,c.z);
+            for(let u=s;u<=Math.min(s+450,t.length);u+=15){ const q=sample(t,u), d=dist2(goalPlace,q.x,q.z); if(d<bd){ bd=d; best=u; } }
+            finish(n.cost+time(best)+bd/1.2,{at:'goal',s:best}); break; } }
+      }
+      if(goalTrack===t && n.s0<=Math.max(160,t.length*.35)) finish(n.cost+time(t.length),{at:'final',s:t.length});
+      junctionsOf(t).filter(j=>j.s>n.s0+40).forEach(j=>toNode(j,{...n,exit:{at:'mid',opt:j,s:j.s}},n.cost+time(j.s)));
+      const c=sample(t,t.length);
+      optionsFrom(c.x,c.z,c.alt,{skipTrack:t,allow,limit:12}).forEach(o=>toNode(o,{...n,exit:{at:'end',opt:o,s:t.length}},n.cost+time(t.length)));
+    } else {
+      const l=n.route.l, [x,z]=n.route.to;
+      const cost=n.cost+60+l.len/(LIFT_SPEED[l.type]||3)*(n.route.rise<0?4:1);
+      if(goalPlace && dist2(goalPlace,x,z)<300) finish(cost+dist2(goalPlace,x,z)/1.2,{at:'goal'});
+      optionsFrom(x,z,groundAlt(x,z),{skipLift:l,allow,limit:12}).forEach(o=>toNode(o,{...n,exit:{at:'end',opt:o}},cost));
+    }
+  }
+  return null;
+}
+function buildPlan(goal,to){
+  // Cada nodo guarda la salida por la que se abandonó el anterior.
+  const steps=[]; let n=goal.prev, exit=goal.exit;
+  while(n){ steps.unshift({...n,exit}); const via=n.via; n=n.prev; if(n) exit=n.exit?.opt===via?n.exit:{at:'end',opt:via}; }
+  let ski=0, up=0, drop=0;
+  steps.forEach(st=>{
+    if(st.kind==='track'){ st.to=st.exit.s??st.track.length; ski+=st.to-st.s0; drop+=sample(st.track,st.s0).alt-sample(st.track,st.to).alt; }
+    else up+=Math.max(st.route.rise,0);
+  });
+  return {steps, to, name:to.type==='place'?to.poi.name:to.track.name, ski, up, drop, time:goal.cost};
+}
+const stepText = st => st.kind==='lift'
+  ? `🚡 ${st.name} · ${st.route.rise<0?'baja':'sube'} ${fmt(Math.abs(st.route.rise))} m`
+  : `${st.track.name} · ${fmt(st.to-st.s0)} m`;
+
+let plan=null, routeGroup=null;
+function drawPlan(){
+  disposeRoute(); routeGroup=new THREE.Group(); scene.add(routeGroup);
+  const mat=color=>new THREE.MeshBasicMaterial({color}), all={xz:[],alt:[]};
+  plan.steps.forEach(st=>{
+    const pts=[];
+    if(st.kind==='track') for(let s=st.s0;;s+=12){ const u=Math.min(s,st.to), c=sample(st.track,u); pts.push(toV(c.x,groundAlt(c.x,c.z),c.z)); all.xz.push([c.x,c.z]); all.alt.push(c.alt); if(u>=st.to) break; }
+    else { const tops=st.route.l.tops; (st.route.dir>0?tops:[...tops].reverse()).forEach(t=>pts.push(t.p.clone())); st.route.l.pts.forEach(q=>{ all.xz.push(q); all.alt.push(groundAlt(...q)); }); }
+    if(pts.length<2) return;
+    pts.forEach(v=>v.y+=.16);
+    routeGroup.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),pts.length*2,.11,6), mat(st.kind==='lift'?0xff7a1a:0xffd400)));
+  });
+  [[all.xz[0],all.alt[0],0x22c55e],[all.xz[all.xz.length-1],all.alt[all.alt.length-1],0xe11d48]].forEach(([q,h,color])=>{
+    const m=new THREE.Mesh(new THREE.SphereGeometry(.4,16,12),mat(color)); m.position.copy(toV(q[0],h,q[1])); m.position.y+=.4; routeGroup.add(m); });
+  routeGroup.userData.all=all;
+}
+function disposeRoute(){ if(!routeGroup) return; routeGroup.children.forEach(m=>{ m.geometry.dispose(); m.material.dispose(); }); scene.remove(routeGroup); routeGroup=null; }
+function clearPlan(){ plan=null; disposeRoute(); $('planBar').classList.add('hidden'); $('planList').innerHTML=''; $('planStatus').textContent=''; ['btnPlanGo','btnPlanMap'].forEach(i=>$(i).classList.add('hidden')); if(PISTES[0]?.line) paintPistes(); }
+function openPlanner(){
+  const keep=[$('planFrom').value,$('planTo').value];
+  const names=[...PISTES].sort((a,b)=>a.name.localeCompare(b.name,'es'));
+  const html=`<optgroup label="Lugares">${POIS.map((q,i)=>`<option value="p${i}">${esc(q.name)}</option>`).join('')}</optgroup>`+
+    `<optgroup label="Pistas">${names.map(t=>`<option value="t${t.id}">${esc(t.name)} (${DIFF[t.diff].label.toLowerCase()})</option>`).join('')}</optgroup>`;
+  ['planFrom','planTo'].forEach((id,k)=>{ $(id).innerHTML=html; if([...$(id).options].some(o=>o.value===keep[k])) $(id).value=keep[k]; else $(id).selectedIndex=Math.min(k?0:1,$(id).options.length-1); });
+  if(!keep[0] && state.selected) $('planFrom').value='t'+state.selected;
+  $('planDlg').classList.remove('hidden');
+}
+const planEnd = v => v[0]==='p' ? {type:'place',poi:POIS[+v.slice(1)]} : {type:'track',track:byId(v.slice(1))};
+function calcPlan(){
+  const from=planEnd($('planFrom').value), to=planEnd($('planTo').value), max=+$('planDiff').value;
+  clearPlan();
+  if($('planFrom').value===$('planTo').value){ $('planStatus').textContent='Elige un origen y un destino distintos.'; return; }
+  $('planStatus').textContent='Calculando…';
+  setTimeout(()=>{
+    plan=planRoute(from,to,max);
+    if(!plan){
+      let alt=null; for(let m=max+1;m<=3&&!alt;m++) if(planRoute(from,to,m)) alt=m;
+      $('planStatus').textContent = alt!==null ? `No hay ruta con esa dificultad. Sí la hay con «${$('planDiff').options[alt].text.toLowerCase()}».` : 'No he encontrado ninguna ruta entre esos puntos con las conexiones del mapa.';
+      return;
+    }
+    $('planStatus').textContent=planInfo();
+    $('planList').innerHTML=plan.steps.map(st=>`<li>${st.kind==='track'?`<span class="dot ${st.track.diff}"></span>`:''}${esc(stepText(st))}</li>`).join('');
+    ['btnPlanGo','btnPlanMap'].forEach(i=>$(i).classList.remove('hidden'));
+  },30);
+}
+const planInfo = () => `${fmt(plan.ski)} m esquiando · ${fmt(plan.up)} m en remontes · unos ${Math.max(1,Math.round(plan.time/60))} min`;
+function showPlanOnMap(){
+  $('planDlg').classList.add('hidden'); deselect(); drawPlan(); paintPistes();
+  $('planSummary').textContent=`Hasta ${plan.name} · ${planInfo()}`; $('planBar').classList.remove('hidden');
+  if(innerWidth<=760) setSideCollapsed(true);
+  frameTrack(routeGroup.userData.all);
+}
+/* Recorre el plan: los cambios de pista y los remontes se hacen solos. */
+function startPlan(pl){
+  if(state.mode==='menu') return;
+  $('planDlg').classList.add('hidden'); $('planBar').classList.add('hidden');
+  beginRide(); const r=state.ride, first=pl.steps[0];
+  r.plan={...pl,i:0}; r.lastPlan=pl;
+  if(first.kind==='track'){ r.start=first.track.id; enterTrack(first.track,first.s0,true); }
+  else { enterLift({route:first.route,name:first.name}); }
+  armPlan(); setPaused(false); setMult(r.mult);
+  if(!r.lift){ updateHud(first.track); updateRideCamera(first.track,1); }
+}
+function armPlan(){
+  const r=state.ride; r.goalAt=null; if(!r.plan) return;
+  const st=r.plan.steps[r.plan.i]; if(st.kind!=='track') return;
+  if(st.exit.at==='mid'){
+    const o=st.exit.opt;
+    r.junctions=r.junctions.filter(j=>!(j.name===o.name && Math.abs(j.s-o.s)<60)).concat(o).sort((a,b)=>a.s-b.s); r.pending=o;
+  } else if(st.exit.at==='goal') r.goalAt=st.exit.s;
+}
+
 /* ---------- Subida en remonte ---------- */
 const LIFT_SPEED={gondola:5,cable_car:7,chair_lift:3.5,drag_lift:2.5,'t-bar':2.5,platter:2.5,magic_carpet:1};
 function enterLift(o){
@@ -1485,6 +1889,11 @@ function updateLiftCamera(dt,snap){
 /* ---------- Final de tramo ---------- */
 function finishRide(){
   const r=state.ride, lift=r.lift;
+  if(r.plan){
+    const ex=r.plan.steps[r.plan.i].exit;
+    if(ex.at==='end'){ takeOption(ex.opt); return; }
+    if(ex.at!=='mid'){ endRoute(true); return; }
+  }
   let x,z,alt,skip;
   if(lift){ [x,z]=lift.to; alt=groundAlt(x,z); skip={skipLift:lift.l}; }
   else { const p=byId(state.selected), c=sample(p,p.length); ({x,z,alt}=c); skip={skipTrack:p}; }
@@ -1500,14 +1909,14 @@ function finishRide(){
   $('routeDlg').classList.remove('hidden'); box.firstChild.focus();
 }
 /* Cierra el recorrido y muestra el resumen. */
-function endRoute(){
+function endRoute(arrived){
   const r=state.ride; closeLeg(); state.mode='summary'; $('hudState').textContent='Completada';
   const runs=r.legs.filter(l=>l.type==='pista'), ups=r.legs.filter(l=>l.type==='remonte');
   const sum=(a,k)=>a.reduce((t,l)=>t+l[k],0), single=r.legs.length===1&&runs.length===1;
   const p=byId(state.selected), last=riderPos();
   const alt=r.lift?groundAlt(last.x,last.z):last.alt;
-  $('btnRepeat').textContent=single?'↻ Repetir bajada':'↻ Empezar de nuevo';
-  $('sumTitle').textContent=single?'¡Bajada completada!':'¡Recorrido completado!';
+  $('btnRepeat').textContent=single&&!r.lastPlan?'↻ Repetir bajada':'↻ Empezar de nuevo';
+  $('sumTitle').textContent=arrived===true&&r.plan?`¡Has llegado a ${r.plan.name}!`:single?'¡Bajada completada!':'¡Recorrido completado!';
   $('sumName').textContent=single?`${p.name} · ${DIFF[p.diff].label.toLowerCase()} · ${p.sector}`
     :`${runs.length} ${runs.length===1?'pista':'pistas'} · ${ups.length} ${ups.length===1?'remonte':'remontes'}`;
   $('sumMetrics').innerHTML =
@@ -1530,6 +1939,7 @@ function leaveRide(){
 }
 function goMenu(){
   if(riding()) leaveRide();
+  clearPlan();
   state.diffs=new Set(Object.keys(DIFF)); state.sector=''; $('sectorSel').value=''; state.query=''; $('search').value='';
   [...$('diffChips').children].forEach(b=>b.setAttribute('aria-pressed','true'));
   state.mode='menu'; if(state.view==='2d') setView('3d'); syncControls(); deselect(); setSideCollapsed(false);
@@ -1569,6 +1979,7 @@ function showWorld(lifts, buildings=[], spots=[]){
   world={lifts,spots:[...spots],realBuildings:buildings.length>0};
   disposeObj(terrainMesh); terrainMesh=buildTerrainMesh(); scene.add(terrainMesh);
   PISTES.forEach(buildPisteMeshes);
+  buildBackdrop(); junctionCache.clear(); clearPlan();
   buildLifts(lifts); buildBuildings(buildings,lifts);
   buildTrees(lifts); trees.visible=state.trees; setLight(state.light);
   buildLabels(); refreshPanel(); fit2d();
@@ -1590,6 +2001,7 @@ function clearWorld(){
   PISTES.forEach(p=>{ disposeObj(p.line); disposeObj(p.halo); });
   if(liftGroup){ liftGroup.traverse(o=>{ o.geometry?.dispose(); o.material?.dispose(); if(o.isInstancedMesh) o.dispose(); }); scene.remove(liftGroup); liftGroup=null; chairs=[]; }
   disposeObj(houses); houses=null;
+  disposeObj(backdrop); backdrop=null;
   disposeTrees();
   PISTES.length=0; POIS.length=0;
 }
@@ -1891,17 +2303,23 @@ $('turboLink').href='https://overpass-turbo.eu/?Q='+encodeURIComponent(QUERY);
 $('btnStart').onclick=()=>{ state.mode='explore'; $('menu').classList.add('hidden'); $('side').classList.remove('hidden'); setSideCollapsed(false); };
 $('btnRide').onclick=startRide;
 $('cardClose').onclick=()=>{ deselect(); overview(); };
-$('btnOverview').onclick=()=>{ deselect(); overview(); };
+$('btnOverview').onclick=()=>{ clearPlan(); deselect(); overview(); };
 $('btnLabels').onclick=e=>{ state.labels=!state.labels; e.currentTarget.setAttribute('aria-pressed',state.labels); };
 $('toggleSide').onclick=()=>setSideCollapsed(!$('side').classList.contains('collapsed'));
 $('btnPause').onclick=()=>setPaused(!state.ride.paused);
 SPEEDS.forEach(k=>$(`btn${k}x`).onclick=()=>setMult(k));
-$('btnCam').onclick=()=>{ state.ride.cam=state.ride.cam==='casco'?'dron':'casco'; $('btnCam').textContent='Cámara: '+state.ride.cam; };
+$('btnCam').onclick=()=>{ state.ride.cam=state.ride.cam==='casco'?'dron':'casco'; $('btnCam').textContent='📷 '+state.ride.cam; };
 // Con varios tramos, salir muestra antes el resumen del recorrido.
 $('btnExit').onclick=()=>{ if(state.ride.legs.length) endRoute(); else selectPiste(leaveRide()); };
-$('btnFinish').onclick=endRoute;
+$('btnFinish').onclick=()=>endRoute();
 $('btnAsk').onclick=e=>{ const r=state.ride; r.ask=!r.ask; e.currentTarget.classList.toggle('on',r.ask); e.currentTarget.setAttribute('aria-pressed',r.ask); e.currentTarget.blur(); };
-$('btnRepeat').onclick=()=>{ const id=state.ride.start; clearRideProps(); state.selected=id; startRide(); };
+$('btnRepeat').onclick=()=>{ const r=state.ride; clearRideProps(); if(r.lastPlan) startPlan(r.lastPlan); else { state.selected=r.start; startRide(); } };
+$('btnPlan').onclick=openPlanner; $('btnPlanCalc').onclick=calcPlan;
+$('btnPlanClose').onclick=()=>$('planDlg').classList.add('hidden');
+$('btnPlanMap').onclick=showPlanOnMap;
+$('btnPlanGo').onclick=$('btnBarGo').onclick=()=>startPlan(plan);
+$('btnBarEdit').onclick=()=>{ $('planBar').classList.add('hidden'); openPlanner(); };
+$('btnBarClear').onclick=()=>{ clearPlan(); overview(); };
 $('btnChange').onclick=()=>{ leaveRide(); deselect(); setSideCollapsed(false); overview(); };
 $('btnMenu').onclick=goMenu;
 controls.addEventListener('start',()=>state.tween=null);
@@ -1934,6 +2352,9 @@ renderer.domElement.addEventListener('pointerup',e=>{
   const hit=ray.intersectObjects(PISTES.filter(listed).map(p=>p.line))[0];
   if(hit) selectPiste(hit.object.userData.id);
 });
+$('qualitySel').onchange=e=>setQuality(e.target.value,true);
+$('btnQ').onclick=e=>{ setQuality(state.quality==='alta'?'ligera':'alta',true); e.currentTarget.blur(); };
+$('btnSound').onclick=e=>{ toggleSound(); e.currentTarget.blur(); };
 addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;
   if(riding()) camera.fov=camera.aspect<1?80:68;
@@ -1961,20 +2382,24 @@ function frame(){
   }
   // Niebla: lejana al explorar, más densa y cercana durante la bajada.
   const flat2d=is2d(), low=riding();
-  scene.fog.near = flat2d?1000:low?12:80; scene.fog.far = flat2d?2000:low?85:230;
+  scene.fog.near = flat2d?1000:low?10:85; scene.fog.far = flat2d?2000:low?135:270;
+  if(backdrop) backdrop.visible=!flat2d;
+  sky.material.uniforms.uTime.value=clock.elapsedTime; placeSun();
   uContour.value = flat2d?1:0; sky.visible=!flat2d; sky.position.copy(camera.position);
   if(!reduceMotion && state.lifts) moveChairs(clock.elapsedTime);
   updateLabels(); updateRideLabels(); updateMapInfo();
   renderer.render(scene,activeCamera());
+  if(skiing()){ updateSkis(dt); renderSkis(); }
+  updateSound();
 }
 
-buildPanel(); loadSchema();
+buildPanel(); setQuality(defaultQuality()); loadSchema();
 await restoreData();
 overview(.01); camera.position.copy(state.tween.p1); controls.target.copy(state.tween.q1); state.tween=null;
 $('loading').classList.add('hidden'); $('menu').classList.remove('hidden');
 window.__snReady=true;
 /* Ganchos para pruebas desde la consola. */
-window.__sn={state,findJunctions,optionsFrom,liftRoutes,takeOption,guide:()=>guide,world:()=>world,PISTES,POIS,sample,groundAlt,stepRide,loadReal,setView,setLight,camera2d,treeCount:()=>trees?.count};
+window.__sn={state,planRoute,startPlan,junctionsOf,findJunctions,optionsFrom,liftRoutes,takeOption,guide:()=>guide,world:()=>world,PISTES,POIS,sample,groundAlt,stepRide,loadReal,setView,setLight,camera2d,treeCount:()=>trees?.count};
 renderer.setAnimationLoop(frame);
 </script>
 </body>
