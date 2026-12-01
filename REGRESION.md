@@ -4,7 +4,8 @@
 buildTrack, sample, buildHeights, groundAlt, buildTerrainMesh, buildPisteMeshes, buildLabels,
 buildPanel, applyFilters, selectPiste, startRide, stepRide, setMult, setPaused, updateHud,
 drawMini, finishRide, leaveRide, goMenu, loadSchema, loadReal, downloadHeights, downloadOSM,
-normalizeOSM, trackFromPath, restoreData
+normalizeOSM, trackFromPath, restoreData, buildTrees, lightTrees, setLight, bakeTerrainLight,
+buildArch, setView, fit2d, frame2d, overview2d
 
 ## Prueba manual
 - [ ] El menú carga sin errores en consola.
@@ -13,3 +14,5 @@ normalizeOSM, trackFromPath, restoreData
 - [ ] Pausa, 1x/2x/5x/10x, cámara y salir funcionan.
 - [ ] El resumen permite repetir, cambiar de pista y volver al menú.
 - [ ] "Datos del mapa": descargar, importar, guardar paquete y modelo esquemático.
+- [ ] Cambiar la luz y ocultar/mostrar árboles.
+- [ ] Mapa 2D: desplazar, ampliar, elegir pista (lista y clic), bajar y volver al mapa.

@@ -1,5 +1,11 @@
 # Historial de funcionalidades
 
+## Fase 3 — Entorno visual y mapa 2D/3D (2026-12-01)
+- Pinos por debajo del límite del bosque, fuera de pistas y remontes (decorativos), con botón para ocultarlos.
+- Tres ambientes de luz (mañana, mediodía, atardecer) con cielo, sol y sombras del relieve.
+- Bajada con balizas por color de dificultad (borde derecho con punta naranja) y arcos de salida y meta.
+- Mapa 2D cenital con norte arriba, curvas de nivel, escala, desplazamiento y zoom (botón o tecla M).
+
 ## Publicación (2026-12-01)
 - La app se abre desde el navegador en https://sierra-nevada-3d-mu.vercel.app
 

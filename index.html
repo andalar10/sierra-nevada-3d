@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sierra Nevada 3D · Visor de pistas (Fase 2)</title>
+<title>Sierra Nevada 3D · Visor de pistas (Fase 3)</title>
 <link rel="icon" href="data:,">
 <style>
   :root{
@@ -98,11 +98,22 @@
   button:disabled{opacity:.4;cursor:default}
   #attrib{font-size:10px;color:var(--muted);margin-top:8px} #attrib a{color:inherit}
 
+  /* ---------- Vista 2D/3D ---------- */
+  #sideHead .tools{display:flex;gap:6px}
+  #btnView{padding:5px 12px;font-weight:700}
+  #viewRow{display:grid;grid-template-columns:auto 1fr;gap:6px;align-items:center}
+  #viewRow select{margin:0}
+  #mapInfo{position:fixed;right:14px;top:14px;z-index:4;padding:8px 12px;text-align:center;font-size:11px;pointer-events:none}
+  #mapInfo b{display:block;font-size:15px}
+  #scaleBar{height:6px;border:2px solid var(--txt);border-top:0;margin:6px auto 3px;width:80px}
+
   /* ---------- Móvil ---------- */
   @media (max-width:760px){
     #side{right:12px;width:auto;bottom:auto;max-height:46vh;padding:12px}
     #side.collapsed #sideBody{display:none}
     #toggleSide{display:block}
+    #sideHead h1{font-size:15px}
+    #mapInfo{top:auto;bottom:10px;right:10px}
     #card{left:8px;right:8px;bottom:8px;padding:12px;max-height:48vh;overflow:auto}
     .metrics{grid-template-columns:repeat(3,1fr)} .metric b{font-size:15px}
     .modal .metrics{grid-template-columns:1fr 1fr}
@@ -127,8 +138,9 @@
 
 <!-- Panel de selección -->
 <aside id="side" class="panel hidden" aria-label="Pistas">
-  <div id="sideHead"><h1>Sierra <span>Nevada</span> 3D</h1><button id="toggleSide" aria-expanded="true">Ocultar</button></div>
+  <div id="sideHead"><h1>Sierra <span>Nevada</span> 3D</h1><div class="tools"><button id="btnView" aria-label="Cambiar entre mapa 2D y vista 3D">Mapa 2D</button><button id="toggleSide" aria-expanded="true">Ocultar</button></div></div>
   <div id="sideBody">
+    <h3>Entorno</h3><div id="viewRow"><button id="btnTrees" class="chip" aria-pressed="true">Árboles</button><select id="lightSel" aria-label="Iluminación"><option value="manana">Luz de mañana</option><option value="mediodia" selected>Luz de mediodía</option><option value="tarde">Luz de atardecer</option></select></div>
     <h3>Dificultad</h3><div class="chips" id="diffChips"></div>
     <select id="sectorSel" aria-label="Filtrar por sector"></select>
     <h3>Pistas (<span id="count"></span>)</h3><input type="search" id="search" placeholder="Buscar pista…" aria-label="Buscar pista"><div id="list"></div>
@@ -144,6 +156,8 @@
   <div class="metrics" id="cardMetrics"></div>
   <div id="cardFoot"><span id="cardSource"></span><button id="btnRide" class="primary">▶ Bajar pista</button></div>
 </section>
+
+<div id="mapInfo" class="panel hidden"><b>▲ N</b><div id="scaleBar"></div><span id="scaleTxt"></span></div>
 
 <!-- HUD de bajada -->
 <div id="hud" class="hidden">
@@ -218,6 +232,7 @@
 <script type="module">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /* =====================================================================
    1. DATOS
@@ -439,7 +454,45 @@ function buildTerrainMesh(){
     col.push(c.r,c.g,c.b);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col,3));
-  return new THREE.Mesh(g, new THREE.MeshLambertMaterial({vertexColors:true}));
+  g.userData.base = new Float32Array(col);   // colores sin sombras, para reiluminar
+  const mat=new THREE.MeshLambertMaterial({vertexColors:true}), alt=new THREE.Vector2(1/(SC*VE), BASE);
+  // Curvas de nivel (cada 100 m, maestras cada 500 m), visibles sólo en el mapa 2D.
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uContour=uContour; sh.uniforms.uAlt={value:alt};
+    sh.vertexShader = 'uniform vec2 uAlt; varying float vAlt;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vAlt=position.y*uAlt.x+uAlt.y;');
+    sh.fragmentShader = 'uniform float uContour; varying float vAlt;\n' + sh.fragmentShader.replace('#include <dithering_fragment>',
+      `#include <dithering_fragment>
+       float f=vAlt/100., g=vAlt/500.;
+       float minor=1.-smoothstep(0.,1.2,abs(fract(f-.5)-.5)/fwidth(f));
+       float major=1.-smoothstep(0.,2.0,abs(fract(g-.5)-.5)/fwidth(g));
+       gl_FragColor.rgb=mix(gl_FragColor.rgb, vec3(.16,.27,.45), max(minor*.35,major*.7)*uContour);`);
+  };
+  return new THREE.Mesh(g, mat);
+}
+const uContour = {value:0};
+
+/* Sombras del relieve: desde cada punto se avanza hacia el sol buscando obstáculos.
+   Devuelve 0 (al sol) .. 1 (en sombra). */
+let sunDir = new THREE.Vector3(0,1,0);
+function shadeAt(x,z,h){
+  const hl=Math.hypot(sunDir.x,sunDir.z); if(hl<1e-3) return 0;
+  const dx=sunDir.x/hl, dz=sunDir.z/hl, rise=sunDir.y/hl/VE;
+  let over=0;
+  for(let d=60; d<3200 && over<1; d*=1.17){
+    const px=x+dx*d, pz=z+dz*d;
+    if(px<X0||px>X1||pz<Z0||pz>Z1) break;
+    over=Math.max(over,(groundAlt(px,pz)-h-rise*d-8)/35);
+  }
+  return clamp(over,0,1);
+}
+function bakeTerrainLight(){
+  const g=terrainMesh.geometry, col=g.attributes.color, base=g.userData.base, r=GX+1;
+  for(let n=0;n<col.count;n++){
+    const x=lerp(X0,X1,(n%r)/GX), z=lerp(Z0,Z1,Math.floor(n/r)/GZ), s=shadeAt(x,z,heights[n]);
+    col.setXYZ(n, base[n*3]*(1-.42*s), base[n*3+1]*(1-.34*s), base[n*3+2]*(1-.18*s));
+  }
+  col.needsUpdate=true;
 }
 
 /* =====================================================================
@@ -452,16 +505,45 @@ renderer.domElement.className='gl';
 document.body.prepend(renderer.domElement);
 
 const scene = new THREE.Scene();
-const SKY = 0xa9cdee;
+const SKY = 0xbcd8f0;
 scene.background = new THREE.Color(SKY);
 scene.fog = new THREE.Fog(SKY, 70, 190);
 const camera = new THREE.PerspectiveCamera(50, innerWidth/innerHeight, .02, 600);
-scene.add(new THREE.HemisphereLight(0xe4f1ff, 0x55606e, 1.7));
-const sun = new THREE.DirectionalLight(0xfff0d8, 1.6); sun.position.set(-40,45,10); scene.add(sun);
+const hemi = new THREE.HemisphereLight(0xe4f1ff, 0x55606e, 1.5); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff0d8, 1.7); scene.add(sun);
+
+/* Ambientes de luz. dir apunta hacia el sol (x = este, z = sur). */
+const LIGHTS = {
+  manana:  {dir:[46,22,10],  sun:0xffe0b8, power:1.9, hemi:1.35, top:0x5a93d6, horizon:0xdbe6f1},
+  mediodia:{dir:[-14,48,34], sun:0xfff4e4, power:1.7, hemi:1.5,  top:0x3a7fd0, horizon:0xbcd8f0},
+  tarde:   {dir:[-46,15,16], sun:0xff9d52, power:2.2, hemi:1.1,  top:0x3d548c, horizon:0xedb08c}
+};
+/* Cúpula de cielo con degradado y disco solar; acompaña a la cámara. */
+const sky = new THREE.Mesh(new THREE.SphereGeometry(400,24,12), new THREE.ShaderMaterial({
+  side:THREE.BackSide, depthWrite:false, fog:false,
+  uniforms:{top:{value:new THREE.Color()}, horizon:{value:new THREE.Color()}, sunCol:{value:new THREE.Color()}, dir:{value:new THREE.Vector3()}},
+  vertexShader:'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  fragmentShader:`uniform vec3 top,horizon,sunCol,dir; varying vec3 vP;
+    void main(){ vec3 d=normalize(vP); vec3 c=mix(horizon,top,pow(clamp(d.y*2.2,0.,1.),.8));
+      float a=max(dot(d,dir),0.); c+=sunCol*(pow(a,900.)*1.2+pow(a,24.)*.18);
+      gl_FragColor=vec4(c,1.);
+      #include <colorspace_fragment>
+    }`
+}));
+sky.renderOrder=-1; sky.frustumCulled=false; scene.add(sky);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true; controls.maxPolarAngle = Math.PI*.46;
 controls.minDistance = 5; controls.maxDistance = 110;
+
+/* Cámara del mapa 2D: cenital, norte arriba, sólo desplazar y ampliar. */
+const camera2d = new THREE.OrthographicCamera(-40,40,40,-40,.1,600);
+camera2d.position.set(0,150,.001);
+const controls2d = new OrbitControls(camera2d, renderer.domElement);
+controls2d.enableRotate=false; controls2d.screenSpacePanning=true; controls2d.minZoom=.7; controls2d.maxZoom=14;
+controls2d.mouseButtons={LEFT:THREE.MOUSE.PAN, MIDDLE:THREE.MOUSE.DOLLY, RIGHT:THREE.MOUSE.PAN};
+controls2d.touches={ONE:THREE.TOUCH.PAN, TWO:THREE.TOUCH.DOLLY_PAN};
+controls2d.enabled=false;
 
 
 /* Cinta que sigue el terreno entre dos desplazamientos laterales (m). */
@@ -500,26 +582,157 @@ function buildRideProps(p){
   rideProps.push(ribbon(p,-24,24,.025, flat(0xbfdcf7,.55,1)));
   rideProps.push(ribbon(p,-27,-24,.04, flat(DIFF[p.diff].color,.9,2)));
   rideProps.push(ribbon(p, 24, 27,.04, flat(DIFF[p.diff].color,.9,2)));
-  // Marcas transversales cada 20 m: dan sensación de velocidad.
-  const n=Math.floor(p.length/20), dummy=new THREE.Object3D();
-  const poles=new THREE.InstancedMesh(new THREE.CylinderGeometry(.0032,.0032,.08,6),
-    new THREE.MeshLambertMaterial({color:DIFF[p.diff].color}), n*2);
-  const marks=new THREE.InstancedMesh(new THREE.SphereGeometry(.007,8,4),
-    new THREE.MeshLambertMaterial({color:0x9dbfe0}), n*3);
-  let a=0,b=0;
-  for(let i=0;i<n;i++){
-    const s=i*20+10, c=sample(p,s), q=sample(p,s+6);
-    let tx=q.x-c.x, tz=q.z-c.z; const l=Math.hypot(tx,tz)||1; tx/=l; tz/=l;
-    const put=(mesh,k,off,lift,sy)=>{ const x=c.x-tz*off, z=c.z+tx*off; dummy.position.copy(toV(x,groundAlt(x,z),z));
-      dummy.position.y+=lift; dummy.scale.set(1,sy,1); dummy.updateMatrix(); mesh.setMatrixAt(k,dummy.matrix); };
-    put(poles,a++,-29,.062,1); put(poles,a++,29,.062,1);
-    for(let j=0;j<3;j++) put(marks,b++, (hash(i,j)-.5)*40, .027, .12);
+  // Marcas en la nieve y balizas laterales: dan sensación de velocidad.
+  const n=Math.floor(p.length/20), nb=Math.floor(p.length/25)+1, dummy=new THREE.Object3D();
+  const inst=(geo,color,count)=>new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({color}), count);
+  const poles=inst(new THREE.CylinderGeometry(.0028,.0028,.1,6), 0x2b2f36, nb*2);
+  const disc=new THREE.CylinderGeometry(.014,.014,.005,16); disc.rotateX(Math.PI/2);
+  const heads=inst(disc, DIFF[p.diff].color, nb*2);
+  const caps=inst(new THREE.CylinderGeometry(.0042,.0042,.025,6), 0xff7a1a, nb);   // borde derecho
+  const marks=inst(new THREE.SphereGeometry(.007,8,4), 0x9dbfe0, n*3);
+  const frame=s=>{ const c=sample(p,s), a=sample(p,s-6), q=sample(p,s+6);
+    const tx=q.x-a.x, tz=q.z-a.z, l=Math.hypot(tx,tz)||1; return {c, tx:tx/l, tz:tz/l}; };
+  const put=(mesh,k,f,off,lift,sy=1)=>{ const x=f.c.x-f.tz*off, z=f.c.z+f.tx*off;
+    dummy.position.copy(toV(x,groundAlt(x,z),z)); dummy.position.y+=lift;
+    dummy.rotation.set(0,Math.atan2(f.tx,f.tz),0); dummy.scale.set(1,sy,1); dummy.updateMatrix(); mesh.setMatrixAt(k,dummy.matrix); };
+  for(let i=0;i<nb;i++){
+    const f=frame(Math.min(i*25+8,p.length));
+    [-29,29].forEach((off,side)=>{ put(poles,i*2+side,f,off,.06); put(heads,i*2+side,f,off,.097); });
+    put(caps,i,f,29,.12);
   }
-  scene.add(poles,marks); rideProps.push(poles,marks);
+  let b=0;
+  for(let i=0;i<n;i++){ const f=frame(i*20+10); for(let j=0;j<3;j++) put(marks,b++,f,(hash(i,j)-.5)*40,.027,.12); }
+  scene.add(poles,heads,caps,marks); rideProps.push(poles,heads,caps,marks);
+  buildArch(p,48,'SALIDA',frame); buildArch(p,p.length,'META',frame);
+}
+/* Arco de salida / meta. */
+function buildArch(p,s,text,frame){
+  const f=frame(s), W=33, ang=Math.atan2(f.tx,f.tz);
+  const ends=[-W,W].map(off=>{ const x=f.c.x-f.tz*off, z=f.c.z+f.tx*off; return toV(x,groundAlt(x,z),z); });
+  const top=Math.max(ends[0].y,ends[1].y,toV(f.c.x,groundAlt(f.c.x,f.c.z),f.c.z).y)+.36;
+  ends.forEach(e=>{ const h=top-e.y, m=new THREE.Mesh(new THREE.CylinderGeometry(.0055,.0055,h,8),
+    new THREE.MeshLambertMaterial({color:0xd8342c})); m.position.set(e.x,e.y+h/2,e.z); scene.add(m); rideProps.push(m); });
+  const cv=document.createElement('canvas'); cv.width=512; cv.height=64;
+  const c=cv.getContext('2d'); c.fillStyle='#d8342c'; c.fillRect(0,0,512,64);
+  c.fillStyle='#fff'; c.font='bold 44px system-ui,sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(text,256,35);
+  const map=new THREE.CanvasTexture(cv); map.colorSpace=THREE.SRGBColorSpace;
+  const banner=new THREE.Mesh(new THREE.PlaneGeometry(W*2*SC,.082), new THREE.MeshBasicMaterial({map, side:THREE.DoubleSide}));
+  banner.position.set((ends[0].x+ends[1].x)/2, top-.035, (ends[0].z+ends[1].z)/2);
+  banner.rotation.y=ang+Math.PI;      // cara legible hacia quien baja
+  scene.add(banner); rideProps.push(banner);
 }
 function clearRideProps(){
-  rideProps.forEach(m=>{ scene.remove(m); m.geometry.dispose(); m.material.dispose(); if(m.isInstancedMesh) m.dispose(); });
+  rideProps.forEach(m=>{ scene.remove(m); m.geometry.dispose(); m.material.map?.dispose(); m.material.dispose(); if(m.isInstancedMesh) m.dispose(); });
   rideProps=[];
+}
+
+/* ---------- Árboles ---------- */
+let trees=null;
+const TREE_MAX = matchMedia('(max-width:760px)').matches ? 3500 : 8000;
+function treeGeometry(){
+  const part=(geo,y,color)=>{ geo=geo.toNonIndexed(); geo.translate(0,y,0);
+    const c=new THREE.Color(color), n=geo.attributes.position.count, col=new Float32Array(n*3);
+    for(let i=0;i<n;i++) col.set([c.r,c.g,c.b],i*3);
+    geo.setAttribute('color',new THREE.BufferAttribute(col,3)); geo.deleteAttribute('uv'); return geo; };
+  return mergeGeometries([
+    part(new THREE.CylinderGeometry(.05,.06,.22,4,1,true),.11,0x4a3526),
+    part(new THREE.ConeGeometry(.34,.55,6,1,true),.43,0x275a41),
+    part(new THREE.ConeGeometry(.25,.46,6,1,true),.66,0x366e51),
+    part(new THREE.ConeGeometry(.14,.30,6,1,true),.86,0xcfdfe8)   // punta nevada
+  ]);
+}
+function disposeTrees(){ if(!trees) return; disposeObj(trees); trees.dispose(); trees=null; }
+/* Pinos por debajo del límite del bosque, dejando libres pistas y remontes.
+   La colocación es decorativa (no sale de ningún inventario forestal). */
+function buildTrees(lifts){
+  disposeTrees();
+  const CELL=20, busy=new Set(), key=(x,z)=>`${Math.floor(x/CELL)},${Math.floor(z/CELL)}`;
+  const block=(x,z,r)=>{ for(let dx=-r;dx<=r;dx+=CELL) for(let dz=-r;dz<=r;dz+=CELL) if(dx*dx+dz*dz<=r*r) busy.add(key(x+dx,z+dz)); };
+  PISTES.forEach(p=>{ for(let s=0;s<=p.length;s+=12){ const c=sample(p,s); block(c.x,c.z,60); } });
+  lifts.forEach(l=>{ for(let i=1;i<l.length;i++){ const a=l[i-1], b=l[i], n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/15)||1;
+    for(let j=0;j<=n;j++) block(lerp(a[0],b[0],j/n), lerp(a[1],b[1],j/n), 20); } });
+  POIS.forEach(q=>block(q.x,q.z,100));
+  const found=[];
+  const tryAt=(x,z,chance,seed)=>{
+    if(x<X0+40||x>X1-40||z<Z0+40||z>Z1-40||busy.has(key(x,z))) return;
+    const h=groundAlt(x,z), alt=1-smooth((h-2380+noise(x/200,z/200)*110)/260);
+    if(hash(seed,x*.013)>chance*alt) return;
+    if(Math.hypot(groundAlt(x+20,z)-h, groundAlt(x,z+20)-h)/20 > .75) return;   // sin árboles en paredes
+    found.push([x,z,h]);
+  };
+  const STEP=36;
+  for(let z=Z0,k=0;z<Z1;z+=STEP,k++) for(let x=X0,i=0;x<X1;x+=STEP,i++)
+    tryAt(x+(hash(i,k)-.5)*STEP, z+(hash(k+7,i+3)-.5)*STEP, smooth((noise(x/260,z/260)+.35)/.7)*.9, i*31+k);
+  // Franja más densa junto a las pistas: referencia visual durante la bajada.
+  PISTES.forEach((p,n)=>{ for(let s=0;s<p.length;s+=16){ const c=sample(p,s), d=sample(p,s+8);
+    const tx=d.x-c.x, tz=d.z-c.z, l=Math.hypot(tx,tz)||1;
+    for(const side of [-1,1]){ const off=side*(68+hash(s,n+side)*70); tryAt(c.x-tz/l*off, c.z+tx/l*off, .8, s+n*977+side); } } });
+  const keep=Math.min(1,TREE_MAX/(found.length||1));
+  const list=found.filter((_,i)=>hash(i,11)<keep);
+  trees=new THREE.InstancedMesh(treeGeometry(), new THREE.MeshLambertMaterial({vertexColors:true}), Math.max(list.length,1));
+  const d=new THREE.Object3D();
+  list.forEach(([x,z,h],i)=>{ const size=.09+hash(x,z)*.08; d.position.copy(toV(x,h,z)); d.position.y-=.005;
+    d.rotation.y=hash(z,x)*6.28; d.scale.set(size*.8,size,size*.8); d.updateMatrix(); trees.setMatrixAt(i,d.matrix); });
+  trees.count=list.length; trees.userData.pos=list; scene.add(trees);
+}
+function lightTrees(){
+  const c=new THREE.Color();
+  trees.userData.pos.forEach(([x,z,h],i)=>{ const s=shadeAt(x,z,h+8), v=.85+hash(i,5)*.3;
+    trees.setColorAt(i, c.setRGB(v*(1-.45*s), v*(1-.38*s), v*(1-.22*s))); });
+  if(trees.instanceColor) trees.instanceColor.needsUpdate=true;
+}
+
+/* ---------- Iluminación ---------- */
+function setLight(name){
+  const L=LIGHTS[name]; state.light=name; $('lightSel').value=name;
+  sunDir=new THREE.Vector3(...L.dir).normalize();
+  sun.position.copy(sunDir).multiplyScalar(60); sun.color.set(L.sun); sun.intensity=L.power; hemi.intensity=L.hemi;
+  scene.background.set(L.horizon); scene.fog.color.set(L.horizon);
+  const u=sky.material.uniforms; u.top.value.set(L.top); u.horizon.value.set(L.horizon); u.sunCol.value.set(L.sun); u.dir.value.copy(sunDir);
+  if(terrainMesh){ bakeTerrainLight(); lightTrees(); }
+}
+
+/* ---------- Mapa 2D ---------- */
+const riding = () => state.mode==='ride'||state.mode==='summary';
+const is2d = () => state.view==='2d' && !riding() && state.mode!=='menu';
+const activeCamera = () => is2d() ? camera2d : camera;
+function syncControls(){ controls.enabled=!riding()&&!is2d(); controls2d.enabled=is2d(); }
+function fit2d(){
+  const a=innerWidth/innerHeight, half=Math.max((Z1-Z0)*SC/2, (X1-X0)*SC/2/a)*1.04;
+  Object.assign(camera2d,{left:-half*a, right:half*a, top:half, bottom:-half}); camera2d.updateProjectionMatrix();
+}
+function fly2d(x,z,zoom,dur=.9){
+  state.tween2={t:0,dur, p0:controls2d.target.clone(), p1:new THREE.Vector3(x,0,z), z0:camera2d.zoom, z1:clamp(zoom,.7,14)};
+}
+function step2d(dt){
+  const tw=state.tween2;
+  if(tw){
+    tw.t=Math.min(1,tw.t+dt/tw.dur); const k=smooth(tw.t);
+    controls2d.target.lerpVectors(tw.p0,tw.p1,k); camera2d.position.set(controls2d.target.x,150,controls2d.target.z+.001);
+    camera2d.zoom=lerp(tw.z0,tw.z1,k); camera2d.updateProjectionMatrix();
+    if(tw.t>=1) state.tween2=null;
+  }
+  controls2d.update();
+}
+function overview2d(){ fly2d((X0+X1)/2*SC, (Z0+Z1)/2*SC, innerWidth>760?1:1.25); }
+function frame2d(p){
+  const xs=p.xz.map(q=>q[0]*SC), zs=p.xz.map(q=>q[1]*SC);
+  const x0=Math.min(...xs), x1=Math.max(...xs), z0=Math.min(...zs), z1=Math.max(...zs);
+  const wide=innerWidth>760, freeW=wide?(innerWidth-340)/innerWidth:.8, freeH=wide?.55:.34;
+  fly2d((x0+x1)/2, (z0+z1)/2, Math.min((camera2d.right-camera2d.left)*freeW/(x1-x0+1), (camera2d.top-camera2d.bottom)*freeH/(z1-z0+1)));
+}
+function setView(v){
+  state.view=v; $('btnView').textContent=v==='2d'?'Vista 3D':'Mapa 2D';
+  state.tween=null; state.tween2=null; syncControls(); applyViewOffset();
+  const p=state.selected&&byId(state.selected);
+  if(v==='2d'){ fit2d(); p?frame2d(p):overview2d(); } else p?frameTrack(p):overview();
+}
+function updateMapInfo(){
+  $('mapInfo').classList.toggle('hidden', !is2d() || (innerWidth<=760 && !!state.selected));
+  if(!is2d()) return;
+  const mpp=(camera2d.right-camera2d.left)/camera2d.zoom/innerWidth/SC;   // metros por píxel
+  const nice=[50,100,200,250,500,1000,2000,5000].filter(m=>m/mpp<=130).pop()||50;
+  $('scaleBar').style.width=nice/mpp+'px'; $('scaleTxt').textContent=nice<1000?`${nice} m`:`${nice/1000} km`;
 }
 
 /* =====================================================================
@@ -527,7 +740,7 @@ function clearRideProps(){
    ===================================================================== */
 const state = {
   mode:'menu',          // menu | explore | ride | summary
-  selected:null, diffs:new Set(Object.keys(DIFF)), sector:'', query:'', labels:true, lifts:true, mapMode:'esquema', tween:null,
+  selected:null, view:'3d', light:'mediodia', trees:true, tween2:null, diffs:new Set(Object.keys(DIFF)), sector:'', query:'', labels:true, lifts:true, mapMode:'esquema', tween:null,
   ride:{ s:0, t:0, wall:0, v:0, vmax:0, mult:1, paused:false, cam:'casco', segment:-1 }
 };
 const byId = id => PISTES.find(p=>p.id===id);
@@ -560,7 +773,7 @@ function updateLabels(){
   $('labels').classList.toggle('hidden', !show);
   if(!show) return;
   for(const l of labels){
-    proj.copy(l.pos).project(camera);
+    proj.copy(l.pos).project(activeCamera());
     const on = proj.z<1 && Math.abs(proj.x)<1.1 && Math.abs(proj.y)<1.1 && (!l.pista || (visible(l.pista) && (l.pista.featured!==false || state.selected===l.pista.id)));
     l.el.style.display = on?'':'none';
     if(on){ l.el.style.left=((proj.x+1)/2*innerWidth)+'px'; l.el.style.top=((1-proj.y)/2*innerHeight)+'px'; }
@@ -603,11 +816,11 @@ function applyFilters(){
   paintPistes();
 }
 function paintPistes(){
-  if(liftGroup) liftGroup.visible = state.lifts && state.mode!=='ride' && state.mode!=='summary';
+  if(liftGroup) liftGroup.visible = state.lifts && !riding();
   PISTES.forEach(p=>{
-    const riding = state.mode==='ride'||state.mode==='summary', sel=state.selected===p.id;
-    p.line.visible = !riding && listed(p);
-    p.halo.visible = !riding && sel;
+    const sel=state.selected===p.id;
+    p.line.visible = !riding() && listed(p);
+    p.halo.visible = !riding() && sel;
     p.line.material.opacity = !state.selected||sel ? .95 : .35;
   });
 }
@@ -640,6 +853,7 @@ function flyTo(pos, target, dur=1.3){
 }
 /* Desplaza el centro óptico para que los paneles no tapen lo enfocado. */
 function applyViewOffset(){
+  const cam=activeCamera();
   const W=innerWidth,H=innerHeight;
   let dx=0, dy=0;
   if(state.mode==='explore'){
@@ -647,10 +861,11 @@ function applyViewOffset(){
     if(W>760){ dx=-161; dy=cardH/2; }
     else { dy=(cardH-$('side').offsetHeight)/2; }
   }
-  if(dx||dy) camera.setViewOffset(W,H,dx,dy,W,H); else camera.clearViewOffset();
+  if(dx||dy) cam.setViewOffset(W,H,dx,dy,W,H); else cam.clearViewOffset();
 }
 const portraitFactor = () => Math.max(1, 1.15/camera.aspect);
 function frameTrack(p){
+  if(is2d()) return frame2d(p);
   const pts=p.xz.filter((_,i)=>i%20===0).map((q,i)=>toV(q[0],p.alt[i*20],q[1]));
   const box=new THREE.Box3().setFromPoints(pts), c=box.getCenter(new THREE.Vector3());
   const size=box.getSize(new THREE.Vector3()).length();
@@ -661,6 +876,7 @@ function frameTrack(p){
   flyTo(c.clone().addScaledVector(dir,dist*.76).add(new THREE.Vector3(0,dist*.66,0)), c);
 }
 function overview(dur){
+  if(is2d()) return overview2d();
   const f=Math.min(portraitFactor(),1.8), t=new THREE.Vector3(0,7,1);
   flyTo(new THREE.Vector3(-44*f, 7+37*f, -41*f), t, dur);
 }
@@ -668,6 +884,7 @@ function focusPoi(q){
   if(state.mode==='menu') return;
   const t=toV(q.x,q.alt,q.z);
   if(innerWidth<=760) setSideCollapsed(true);
+  if(is2d()) return fly2d(t.x,t.z,3.5);
   flyTo(t.clone().add(new THREE.Vector3(-11,9,-11)), t);
 }
 
@@ -719,11 +936,12 @@ function cameraGoal(p, s){
 
 function startRide(){
   const p=byId(state.selected); if(!p) return;
-  state.mode='ride'; state.tween=null; controls.enabled=false;
+  state.mode='ride'; state.tween=null; state.tween2=null; syncControls();
   Object.assign(state.ride,{s:0,t:0,wall:0,v:0,vmax:0,paused:false,segment:-1});
   ['side','card','menu','summary'].forEach(i=>$(i).classList.add('hidden'));
   $('hud').classList.remove('hidden'); document.activeElement?.blur();
-  buildRideProps(p); paintPistes(); applyViewOffset();
+  camera.clearViewOffset(); uContour.value=0;
+  buildRideProps(p); paintPistes();
   $('hudName').textContent=p.name; $('hudDot').className='dot '+p.diff;
   $('bar').innerHTML=p.segments.map(()=>`<i style="flex:1"><b></b></i>`).join('');
   fitMini(p);
@@ -791,7 +1009,7 @@ function finishRide(p){
 /* Salir de la bajada y volver a explorar (o al menú). */
 function leaveRide(){
   const prev=state.selected;
-  state.mode='explore'; controls.enabled=true; clearRideProps();
+  state.mode='explore'; syncControls(); clearRideProps();
   camera.up.set(0,1,0); camera.fov=50; camera.updateProjectionMatrix();
   controls.target.copy(camState.look);
   ['hud','summary'].forEach(i=>$(i).classList.add('hidden'));
@@ -801,7 +1019,7 @@ function goMenu(){
   if(state.mode==='ride'||state.mode==='summary') leaveRide();
   state.diffs=new Set(Object.keys(DIFF)); state.sector=''; $('sectorSel').value=''; state.query=''; $('search').value='';
   [...$('diffChips').children].forEach(b=>b.setAttribute('aria-pressed','true'));
-  state.mode='menu'; deselect(); setSideCollapsed(false);
+  state.mode='menu'; if(state.view==='2d') setView('3d'); syncControls(); deselect(); setSideCollapsed(false);
   $('side').classList.add('hidden'); $('menu').classList.remove('hidden'); overview(1.6);
 }
 
@@ -846,7 +1064,8 @@ function showWorld(lifts){
     }
     liftGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),mat));
   });
-  buildLabels(); refreshPanel();
+  buildTrees(lifts); trees.visible=state.trees; setLight(state.light);
+  buildLabels(); refreshPanel(); fit2d();
   state.selected=null; state.sector=''; state.query=''; $('search').value=''; $('card').classList.add('hidden');
   state.diffs=new Set(Object.keys(DIFF)); [...$('diffChips').children].forEach(b=>b.setAttribute('aria-pressed','true'));
   $('btnLifts').classList.toggle('hidden',!lifts.length);
@@ -863,6 +1082,7 @@ function showWorld(lifts){
 function clearWorld(){
   PISTES.forEach(p=>{ disposeObj(p.line); disposeObj(p.halo); });
   if(liftGroup){ liftGroup.children.forEach(l=>l.geometry.dispose()); scene.remove(liftGroup); liftGroup=null; }
+  disposeTrees();
   PISTES.length=0; POIS.length=0;
 }
 function loadSchema(){
@@ -1144,6 +1364,13 @@ $('btnRepeat').onclick=startRide;
 $('btnChange').onclick=()=>{ leaveRide(); deselect(); setSideCollapsed(false); overview(); };
 $('btnMenu').onclick=goMenu;
 controls.addEventListener('start',()=>state.tween=null);
+controls2d.addEventListener('start',()=>state.tween2=null);
+$('btnView').onclick=()=>setView(state.view==='2d'?'3d':'2d');
+$('btnTrees').onclick=e=>{ state.trees=!state.trees; trees.visible=state.trees; e.currentTarget.setAttribute('aria-pressed',state.trees); };
+$('lightSel').onchange=e=>setLight(e.target.value);
+addEventListener('keydown',e=>{
+  if(state.mode==='explore' && e.key.toLowerCase()==='m' && !e.ctrlKey && !e.metaKey && !['INPUT','SELECT'].includes(e.target.tagName)) $('btnView').click();
+});
 
 addEventListener('keydown',e=>{
   if(state.mode!=='ride') return;
@@ -1158,14 +1385,14 @@ const ray=new THREE.Raycaster(); let down=null;
 renderer.domElement.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY]);
 renderer.domElement.addEventListener('pointerup',e=>{
   if(state.mode!=='explore'||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>6) return;
-  ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1, -e.clientY/innerHeight*2+1), camera);
+  ray.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1, -e.clientY/innerHeight*2+1), activeCamera());
   const hit=ray.intersectObjects(PISTES.filter(listed).map(p=>p.line))[0];
   if(hit) selectPiste(hit.object.userData.id);
 });
 addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;
   if(state.mode==='ride'||state.mode==='summary') camera.fov=camera.aspect<1?80:68;
-  camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight);
+  camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); fit2d();
   if(state.mode==='ride'){ const p=byId(state.selected); fitMini(p); drawMini(p,state.ride.s); }
 });
 
@@ -1173,6 +1400,7 @@ const clock=new THREE.Clock();
 function frame(){
   const dt=Math.min(clock.getDelta(),.1);
   if(state.mode==='ride'){ stepRide(dt); updateRideCamera(byId(state.selected),dt); }
+  else if(is2d()){ step2d(dt); applyViewOffset(); }
   else if(state.mode!=='summary'){
     const tw=state.tween;
     if(tw){
@@ -1184,10 +1412,11 @@ function frame(){
     applyViewOffset();
   }
   // Niebla: lejana al explorar, más densa y cercana durante la bajada.
-  const riding = state.mode==='ride'||state.mode==='summary';
-  scene.fog.near = riding?12:80; scene.fog.far = riding?85:230;
-  updateLabels();
-  renderer.render(scene,camera);
+  const flat2d=is2d(), low=riding();
+  scene.fog.near = flat2d?1000:low?12:80; scene.fog.far = flat2d?2000:low?85:230;
+  uContour.value = flat2d?1:0; sky.visible=!flat2d; sky.position.copy(camera.position);
+  updateLabels(); updateMapInfo();
+  renderer.render(scene,activeCamera());
 }
 
 buildPanel(); loadSchema();
@@ -1196,7 +1425,7 @@ $('loading').classList.add('hidden'); $('menu').classList.remove('hidden');
 restoreData();
 window.__snReady=true;
 /* Ganchos para pruebas desde la consola. */
-window.__sn={state,PISTES,POIS,sample,groundAlt,stepRide,loadReal};
+window.__sn={state,PISTES,POIS,sample,groundAlt,stepRide,loadReal,setView,setLight,camera2d,treeCount:()=>trees?.count};
 renderer.setAnimationLoop(frame);
 </script>
 </body>
