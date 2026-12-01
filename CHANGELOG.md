@@ -1,5 +1,14 @@
 # Historial de funcionalidades
 
+## Entorno y orientación (2026-12-01)
+- Remontes con torres, cables y sillas o cabinas en movimiento, visibles también en la bajada.
+- Edificios: plantas reales de OpenStreetMap si los datos descargados los incluyen; si no, casas ilustrativas en Pradollano, Borreguiles y estaciones.
+- Carteles de cruce y desvío con nombre y color, y balizas de las pistas vecinas.
+- Rótulos de remontes y lugares durante la bajada, rumbo, próximo cruce y referencia más cercana.
+- Minimapa con pistas vecinas, remontes, lugares y norte.
+- Dificultades contrastadas: Ribera del Genil y Collado a Borreguiles pasan a azul (ver CONTRASTE.md).
+- La descarga de datos incluye ahora edificios, bares y restaurantes, y nombre y tipo de remontes.
+
 ## Datos reales incluidos (2026-12-01)
 - La app arranca con el relieve y las pistas reales de Sierra Nevada, sin descargar nada.
 - Los datos descargados o importados por el usuario tienen prioridad; el modelo esquemático sigue disponible.

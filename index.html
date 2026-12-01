@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Sierra Nevada 3D · Visor de pistas (Fase 3)</title>
+<title>Sierra Nevada 3D · Visor de pistas</title>
 <link rel="icon" href="data:,">
 <style>
   :root{
@@ -98,6 +98,13 @@
   button:disabled{opacity:.4;cursor:default}
   #attrib{font-size:10px;color:var(--muted);margin-top:8px} #attrib a{color:inherit}
 
+  /* ---------- Orientación en la bajada ---------- */
+  #orient{border-top:1px solid var(--line);margin-top:8px;padding-top:6px;font-size:12px}
+  #orient b,#orient span{display:block} #orient span{color:var(--muted)} #nextCross{color:#ffe14a!important}
+  #rideLabels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:3}
+  #rideLabels .lbl{pointer-events:none;font-size:11px}
+  #rideLabels .lift{background:rgba(255,225,74,.94);color:#1a1500;border-radius:6px;font-weight:600}
+
   /* ---------- Vista 2D/3D ---------- */
   #sideHead .tools{display:flex;gap:6px}
   #btnView{padding:5px 12px;font-weight:700}
@@ -114,6 +121,7 @@
     #toggleSide{display:block}
     #sideHead h1{font-size:15px}
     #mapInfo{top:auto;bottom:10px;right:10px}
+    #orient{font-size:10px} #nearInfo{display:none!important}
     #card{left:8px;right:8px;bottom:8px;padding:12px;max-height:48vh;overflow:auto}
     .metrics{grid-template-columns:repeat(3,1fr)} .metric b{font-size:15px}
     .modal .metrics{grid-template-columns:1fr 1fr}
@@ -135,6 +143,7 @@
 
 <div id="loading" class="overlay"><h1>Sierra <span>Nevada</span> 3D</h1><div id="loadMsg">Cargando la montaña…</div></div>
 <div id="labels"></div>
+<div id="rideLabels" class="hidden"></div>
 
 <!-- Panel de selección -->
 <aside id="side" class="panel hidden" aria-label="Pistas">
@@ -164,7 +173,7 @@
   <div id="hudTitle" class="panel"><span class="dot" id="hudDot"></span><div><b id="hudName"></b><small id="hudState"></small></div></div>
   <div id="mini" class="panel">
     <canvas id="miniMap"></canvas><div id="bar"></div>
-    <div id="segName"></div><div id="segInfo"></div>
+    <div id="segName"></div><div id="segInfo"></div><div id="orient"><b id="heading"></b><span id="nextCross"></span><span id="nearInfo"></span></div>
   </div>
   <div id="bottomHud" class="panel">
     <div id="telemetry">
@@ -646,6 +655,7 @@ function disposeTrees(){ if(!trees) return; disposeObj(trees); trees.dispose(); 
 /* Pinos por debajo del límite del bosque, dejando libres pistas y remontes.
    La colocación es decorativa (no sale de ningún inventario forestal). */
 function buildTrees(lifts){
+  lifts=lifts.map(l=>l.pts);
   disposeTrees();
   const CELL=20, busy=new Set(), key=(x,z)=>`${Math.floor(x/CELL)},${Math.floor(z/CELL)}`;
   const block=(x,z,r)=>{ for(let dx=-r;dx<=r;dx+=CELL) for(let dz=-r;dz<=r;dz+=CELL) if(dx*dx+dz*dz<=r*r) busy.add(key(x+dx,z+dz)); };
@@ -653,6 +663,7 @@ function buildTrees(lifts){
   lifts.forEach(l=>{ for(let i=1;i<l.length;i++){ const a=l[i-1], b=l[i], n=Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/15)||1;
     for(let j=0;j<=n;j++) block(lerp(a[0],b[0],j/n), lerp(a[1],b[1],j/n), 20); } });
   POIS.forEach(q=>block(q.x,q.z,100));
+  houseSpots.forEach(([x,z])=>block(x,z,40));
   const found=[];
   const tryAt=(x,z,chance,seed)=>{
     if(x<X0+40||x>X1-40||z<Z0+40||z>Z1-40||busy.has(key(x,z))) return;
@@ -681,6 +692,204 @@ function lightTrees(){
   trees.userData.pos.forEach(([x,z,h],i)=>{ const s=shadeAt(x,z,h+8), v=.85+hash(i,5)*.3;
     trees.setColorAt(i, c.setRGB(v*(1-.45*s), v*(1-.38*s), v*(1-.22*s))); });
   if(trees.instanceColor) trees.instanceColor.needsUpdate=true;
+}
+
+/* ---------- Remontes ---------- */
+let world={lifts:[],spots:[],realBuildings:false}, chairs=[], houses=null, houseSpots=[];
+function liftType(name){ return /^Telecabina/.test(name)?'gondola':/^Telesqu/.test(name)?'drag_lift':/^Alfombra/.test(name)?'magic_carpet':'chair_lift'; }
+const liftLabel = l => l.name || {gondola:'Telecabina',chair_lift:'Telesilla',drag_lift:'Telesquí','t-bar':'Telesquí',platter:'Telesquí',magic_carpet:'Cinta'}[l.type] || 'Remonte';
+function merged(parts){   // [geometría, color] → una sola geometría coloreada
+  return mergeGeometries(parts.map(([g,color])=>{ g=g.index?g.toNonIndexed():g; g.deleteAttribute('uv');
+    const c=new THREE.Color(color), col=new Float32Array(g.attributes.position.count*3);
+    for(let i=0;i<col.length;i+=3) col.set([c.r,c.g,c.b],i);
+    g.setAttribute('color',new THREE.BufferAttribute(col,3)); return g; }));
+}
+const box=(w,h,d,x=0,y=0,z=0)=>new THREE.BoxGeometry(w,h,d).translate(x,y,z);
+/* Torres, cables y sillas/cabinas en movimiento sobre el trazado de cada remonte. */
+function buildLifts(lifts){
+  liftGroup=new THREE.Group(); scene.add(liftGroup); chairs=[];
+  const cable=[], towers=[], seats={chair:[],cabin:[]};
+  lifts.forEach(l=>{
+    const cum=[0], P=l.pts;
+    for(let i=1;i<P.length;i++) cum.push(cum[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));
+    const len=cum[cum.length-1]; if(len<20) return;
+    const at=d=>{ let j=0; while(j<P.length-2&&cum[j+1]<d) j++; const t=clamp((d-cum[j])/(cum[j+1]-cum[j]||1),0,1);
+      return [lerp(P[j][0],P[j+1][0],t), lerp(P[j][1],P[j+1][1],t), P[j+1][0]-P[j][0], P[j+1][1]-P[j][1]]; };
+    const carpet=l.type==='magic_carpet', drag=/drag|bar|platter|rope|j-bar/.test(l.type);
+    const H=carpet?.012:l.type==='gondola'?.17:drag?.07:.13, n=Math.max(1,Math.round(len/85));
+    const tops=Array.from({length:n+1},(_,i)=>{ const [x,z,dx,dz]=at(i/n*len), v=toV(x,groundAlt(x,z),z);
+      const ang=Math.atan2(dx,dz); if(!carpet) towers.push({v,ang,h:H}); return {p:v.clone().setY(v.y+H),ang}; });
+    const side=(t,k)=>t.p.clone().add(new THREE.Vector3(Math.cos(t.ang)*.032*k,0,-Math.sin(t.ang)*.032*k));
+    for(let i=0;i<n;i++) [-1,1].forEach(k=>cable.push(side(tops[i],k),side(tops[i+1],k)));
+    if(!carpet && !drag){
+      const kind=l.type==='gondola'||l.type==='cable_car'?'cabin':'chair', gap=kind==='cabin'?110:55;
+      const path=[-1,1].map(k=>tops.map(t=>side(t,k)));
+      for(let d=0;d<len;d+=gap) [0,1].forEach(w=>seats[kind].push({path:path[w],len,d,dir:w?1:-1}));
+    }
+  });
+  liftGroup.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(cable), new THREE.LineBasicMaterial({color:0x232b36})));
+  const mat=()=>new THREE.MeshLambertMaterial({vertexColors:true}), d=new THREE.Object3D();
+  const tw=new THREE.InstancedMesh(merged([[new THREE.CylinderGeometry(.045,.07,1,6).translate(0,.5,0),0x7d8794]]),mat(),towers.length||1);
+  const arms=new THREE.InstancedMesh(merged([[box(.082,.007,.012),0xd9a520]]),mat(),towers.length||1);
+  towers.forEach((t,i)=>{ d.position.copy(t.v); d.rotation.set(0,t.ang,0); d.scale.set(.12,t.h,.12); d.updateMatrix(); tw.setMatrixAt(i,d.matrix);
+    d.position.y+=t.h; d.scale.set(1,1,1); d.updateMatrix(); arms.setMatrixAt(i,d.matrix); });
+  tw.count=arms.count=towers.length; liftGroup.add(tw,arms);
+  const shapes={ chair:merged([[box(.003,.042,.003,0,-.021),0x333a44],[box(.036,.004,.014,0,-.043),0x1d4f9e],[box(.036,.016,.003,0,-.035,-.007),0x1d4f9e]]),
+                 cabin:merged([[box(.003,.025,.003,0,-.012),0x333a44],[box(.03,.034,.036,0,-.042),0xc9302c],[box(.031,.012,.037,0,-.036),0x1d2733]]) };
+  Object.entries(seats).forEach(([kind,list])=>{
+    if(!list.length){ shapes[kind].dispose(); return; }
+    const m=new THREE.InstancedMesh(shapes[kind],mat(),list.length); m.frustumCulled=false; liftGroup.add(m); chairs.push({m,list});
+  });
+  moveChairs(0);
+}
+const chairDummy=new THREE.Object3D();
+function moveChairs(t){
+  for(const {m,list} of chairs){
+    list.forEach((c,i)=>{
+      const n=c.path.length-1, u=((((c.d+t*4*c.dir)%c.len)+c.len)%c.len)/c.len*n, j=Math.min(Math.floor(u),n-1);
+      chairDummy.position.lerpVectors(c.path[j],c.path[j+1],u-j);
+      chairDummy.rotation.set(0,Math.atan2(c.path[j+1].x-c.path[j].x,c.path[j+1].z-c.path[j].z)+(c.dir<0?Math.PI:0),0);
+      chairDummy.updateMatrix(); m.setMatrixAt(i,chairDummy.matrix);
+    });
+    m.instanceMatrix.needsUpdate=true;
+  }
+}
+
+/* ---------- Edificios ---------- */
+/* Con datos de OpenStreetMap se levantan las plantas reales. Sin ellos se colocan casas
+   ilustrativas en los núcleos y en las estaciones de los remontes. */
+function buildBuildings(list, lifts){
+  disposeObj(houses); houses=null; houseSpots=[];
+  const parts=[], walls=[0xb9774f,0xd8c3a0,0x9a6a4f,0xc9ced6,0xa9503c];
+  if(list.length){
+    list.forEach((b,n)=>{
+      const ring=b.pts.slice(0,-1); if(ring.length<3) return;
+      const cx=ring.reduce((a,q)=>a+q[0],0)/ring.length, cz=ring.reduce((a,q)=>a+q[1],0)/ring.length;
+      const base=Math.min(...ring.map(q=>toY(groundAlt(...q))))-.01, top=toY(groundAlt(cx,cz))+clamp((b.levels||3)*3.2,4,35)*SC*VE;
+      const wall=[], roof=[], V=(q,y)=>[q[0]*SC,y,q[1]*SC];
+      ring.forEach((a,i)=>{ const c=ring[(i+1)%ring.length]; wall.push(...V(a,base),...V(c,base),...V(c,top), ...V(a,base),...V(c,top),...V(a,top)); });
+      THREE.ShapeUtils.triangulateShape(ring.map(q=>new THREE.Vector2(...q)),[]).forEach(t=>t.forEach(i=>roof.push(...V(ring[i],top))));
+      [[wall,walls[n%walls.length]],[roof,0x6d7787]].forEach(([pos,color])=>{ const g=new THREE.BufferGeometry();
+        g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3)); g.computeVertexNormals(); parts.push([g,color]); });
+      houseSpots.push([cx,cz]);
+      if(b.name) world.spots.push({name:b.name,x:cx,z:cz});
+    });
+  } else {
+    const clear=(x,z)=>x>X0+50&&x<X1-50&&z>Z0+50&&z<Z1-50 && houseSpots.every(q=>Math.hypot(q[0]-x,q[1]-z)>32) &&
+      PISTES.every(p=>{ for(let s=0;s<=p.length;s+=25){ const c=sample(p,s); if(Math.hypot(c.x-x,c.z-z)<45) return false; } return true; });
+    const house=(x,z,w,h,d,ang,color)=>{
+      const v=toV(x,groundAlt(x,z),z), place=g=>g.rotateY(ang).translate(v.x,v.y,v.z);
+      parts.push([place(box(w,h+.04,d,0,h/2-.02)),color]);
+      const roof=new THREE.CylinderGeometry(1,1,1,3,1).rotateZ(Math.PI/2).rotateX(-Math.PI/2);
+      roof.scale(w*1.08,h*.28,d*.62); parts.push([place(roof.translate(0,h+h*.14,0)),0xe9eef5]); houseSpots.push([x,z]);
+    };
+    [['Pradollano',70,330],['Borreguiles',7,150]].forEach(([name,count,radius])=>{
+      const q=POIS.find(o=>o.name===name); if(!q) return;
+      for(let i=0,made=0;i<count*8&&made<count;i++){
+        const r=Math.sqrt(hash(i,3))*radius, a=hash(i,9)*6.28, x=q.x+Math.cos(a)*r, z=q.z+Math.sin(a)*r;
+        if(!clear(x,z)) continue; made++;
+        house(x,z,.14+hash(i,1)*.14,.08+hash(i,2)*(name==='Pradollano'?.13:.04),.1+hash(i,4)*.08,hash(i,6)*1.2,walls[i%walls.length]);
+      }
+    });
+    lifts.forEach(l=>{ if(l.type==='magic_carpet') return;
+      [[0,1],[l.pts.length-1,l.pts.length-2]].forEach(([i,j])=>{ const [x,z]=l.pts[i], o=l.pts[j];
+        if(houseSpots.some(q=>Math.hypot(q[0]-x,q[1]-z)<25)) return;
+        house(x,z,.11,.07,.16,Math.atan2(o[0]-x,o[1]-z),0x4a5a70); }); });
+  }
+  if(parts.length){ houses=new THREE.Mesh(merged(parts), new THREE.MeshLambertMaterial({vertexColors:true, side:THREE.DoubleSide})); scene.add(houses); }
+}
+
+/* ---------- Orientación durante la bajada ---------- */
+let guide={cross:[],refs:[],near:[]};
+const dist2=(a,x,z)=>Math.hypot(a.x-x,a.z-z);
+/* Puntos de la pista donde se junta o se separa otra: se señalizan con un cartel. */
+function findCrossings(p){
+  const mine=[]; for(let s=0;s<=p.length;s+=15) mine.push({...sample(p,s),s});
+  const baseName=t=>t.name.replace(/ \(\d+\)$/,''), own=baseName(p), found=[];
+  guide.near=[];
+  for(const o of PISTES){
+    if(o===p) continue;
+    const pts=[]; let close=false;
+    for(let s=0;s<=o.length;s+=15){ const c=sample(o,s);
+      let d=1e9, at=0; for(const m of mine){ const v=dist2(m,c.x,c.z); if(v<d){ d=v; at=m.s; } }
+      pts.push({...c,s,d,at}); if(d<350) close=true; }
+    if(!close) continue;
+    guide.near.push({o,pts});
+    if(baseName(o)===own) continue;
+    pts.forEach((q,i)=>{ const prev=pts[i-1]; if(!prev) return;
+      // paso de "lejos" a "junto" = se incorpora; de "junto" a "lejos" = se desvía
+      if(prev.d>=28 && q.d<28) found.push({s:q.at,name:baseName(o),diff:o.diff,verb:'Enlaza',out:pts[Math.max(i-5,0)]});
+      if(prev.d<28 && q.d>=28) found.push({s:prev.at,name:baseName(o),diff:o.diff,verb:'Desvío',out:pts[Math.min(i+5,pts.length-1)]});
+    });
+  }
+  found.sort((a,b)=>a.s-b.s);
+  guide.cross=found.filter((c,i)=>c.s>40 && c.s<p.length-40 && !found.slice(0,i).some(d=>d.name===c.name && c.s-d.s<250));
+}
+function textSprite(text,color){
+  const cv=document.createElement('canvas'), c=cv.getContext('2d'), font='bold 40px system-ui,sans-serif';
+  c.font=font; cv.width=Math.ceil(c.measureText(text).width)+78; cv.height=64;
+  c.fillStyle='#0b1a2e'; c.fillRect(0,0,cv.width,64); c.fillStyle=color; c.beginPath(); c.arc(30,32,16,0,7); c.fill();
+  c.lineWidth=3; c.strokeStyle='#fff'; c.stroke(); c.fillStyle='#fff'; c.font=font; c.textBaseline='middle'; c.fillText(text,58,35);
+  const map=new THREE.CanvasTexture(cv); map.colorSpace=THREE.SRGBColorSpace;
+  const m=new THREE.Mesh(new THREE.PlaneGeometry(cv.width/64*.055,.055), new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide}));
+  return m;
+}
+/* Carteles en los cruces, balizas de las pistas vecinas y rótulos de remontes y lugares. */
+function buildGuides(p){
+  findCrossings(p);
+  guide.cross.forEach(cr=>{
+    const c=sample(p,cr.s), a=sample(p,cr.s-8), b=sample(p,cr.s+8);
+    let tx=b.x-a.x, tz=b.z-a.z; const l=Math.hypot(tx,tz)||1; tx/=l; tz/=l;
+    // El cartel se coloca en el lado hacia el que queda la otra pista.
+    const side=(-(cr.out.x-c.x)*tz+(cr.out.z-c.z)*tx)>=0?1:-1, x=c.x-tz*38*side, z=c.z+tx*38*side;
+    const v=toV(x,groundAlt(x,z),z), sign=textSprite(`${side>0?'':'← '}${cr.name}${side>0?' →':''}`, DIFF[cr.diff].css);
+    sign.position.set(v.x,v.y+.17,v.z); sign.rotation.y=Math.atan2(tx,tz)+Math.PI;
+    const post=new THREE.Mesh(new THREE.CylinderGeometry(.004,.004,.15,6), new THREE.MeshLambertMaterial({color:0x2b2f36}));
+    post.position.set(v.x,v.y+.075,v.z); scene.add(sign,post); rideProps.push(sign,post);
+    cr.side=side;
+  });
+  const mineClear=q=>q.d>55;
+  Object.keys(DIFF).forEach(diff=>{
+    const spots=guide.near.filter(n=>n.o.diff===diff).flatMap(n=>n.pts.filter((q,i)=>i%3===0&&mineClear(q)&&q.d<900));
+    if(!spots.length) return;
+    const g=merged([[new THREE.CylinderGeometry(.003,.003,.08,5).translate(0,.04,0),0x2b2f36],[new THREE.SphereGeometry(.014,8,6).translate(0,.085,0),DIFF[diff].color]]);
+    const m=new THREE.InstancedMesh(g,new THREE.MeshLambertMaterial({vertexColors:true}),spots.length), d=new THREE.Object3D();
+    spots.forEach((q,i)=>{ d.position.copy(toV(q.x,groundAlt(q.x,q.z),q.z)); d.updateMatrix(); m.setMatrixAt(i,d.matrix); });
+    scene.add(m); rideProps.push(m);
+  });
+  guide.refs=[]; $('rideLabels').innerHTML='';
+  const near=(x,z,r)=>{ for(let s=0;s<=p.length;s+=40) if(dist2(sample(p,s),x,z)<r) return true; return false; };
+  const add=(text,cls,x,z,lift,range)=>{ const el=document.createElement('div'); el.className='lbl '+cls; el.textContent=text; el.style.display='none';
+    $('rideLabels').appendChild(el); const v=toV(x,groundAlt(x,z),z); v.y+=lift; guide.refs.push({el,v,x,z,text,range,cls}); };
+  POIS.forEach(q=>add(`▲ ${q.name}`,'poi',q.x,q.z,.5,2500));
+  world.lifts.forEach(l=>{ const mid=l.pts[l.pts.length>>1], [x0,z0]=l.pts[0], [x1,z1]=l.pts[l.pts.length-1];
+    const at=l.pts.length>2?mid:[(x0+x1)/2,(z0+z1)/2];
+    if(state.lifts && near(...at,450)) add(`🚡 ${liftLabel(l)}`,'lift',...at,.22,700); });
+  world.spots.filter(q=>near(q.x,q.z,250)).slice(0,60).forEach(q=>add(q.name,'poi',q.x,q.z,.3,450));
+}
+const COMPASS=['norte','noreste','este','sureste','sur','suroeste','oeste','noroeste'];
+function updateOrient(p){
+  const s=state.ride.s, c=sample(p,s), a=sample(p,s-15), b=sample(p,s+25);
+  const deg=(Math.atan2(b.x-a.x, a.z-b.z)*180/Math.PI+360)%360;
+  $('heading').textContent=`Rumbo ${COMPASS[Math.round(deg/45)%8]}`;
+  const nx=guide.cross.find(cr=>cr.s>s+5);
+  $('nextCross').textContent=nx?`${nx.verb} ${nx.name} a ${fmt(nx.s-s)} m (${nx.side>0?'derecha':'izquierda'})`:'Sin más cruces';
+  const ref=guide.refs.map(r=>({r,d:dist2(r,c.x,c.z)})).sort((u,v)=>u.d-v.d)[0];
+  $('nearInfo').textContent=ref?`Cerca: ${ref.r.text.replace(/^(▲|🚡) /,'')} · ${fmt(Math.round(ref.d/10)*10)} m`:'';
+}
+/* Rótulos en pantalla: los más cercanos delante de la cámara, sin amontonarse. */
+function updateRideLabels(){
+  const show=state.mode==='ride' && state.labels;
+  $('rideLabels').classList.toggle('hidden',!show); if(!show) return;
+  const c=sample(byId(state.selected),state.ride.s), used=[], max=innerWidth<=760?4:7;
+  guide.refs.map(r=>({r,d:dist2(r,c.x,c.z)})).sort((a,b)=>a.d-b.d).forEach(({r,d})=>{
+    let on=used.length<max && d<r.range && d>25;
+    if(on){ proj.copy(r.v).project(camera); on=proj.z<1&&Math.abs(proj.x)<.95&&Math.abs(proj.y)<.9; }
+    if(on){ const x=(proj.x+1)/2*innerWidth, y=(1-proj.y)/2*innerHeight;
+      on=!used.some(u=>Math.abs(u[0]-x)<130&&Math.abs(u[1]-y)<24);
+      if(on){ used.push([x,y]); r.el.style.left=x+'px'; r.el.style.top=y+'px'; } }
+    r.el.style.display=on?'':'none';
+  });
 }
 
 /* ---------- Iluminación ---------- */
@@ -817,7 +1026,7 @@ function applyFilters(){
   paintPistes();
 }
 function paintPistes(){
-  if(liftGroup) liftGroup.visible = state.lifts && !riding();
+  if(liftGroup) liftGroup.visible = state.lifts;
   PISTES.forEach(p=>{
     const sel=state.selected===p.id;
     p.line.visible = !riding() && listed(p);
@@ -908,6 +1117,14 @@ function drawMini(p, s){
   const path=(a,b,color,width)=>{ mctx.beginPath(); mctx.strokeStyle=color; mctx.lineWidth=width;
     for(let i=a;i<=b;i++){ const q=miniFit(...p.xz[i]); i===a?mctx.moveTo(...q):mctx.lineTo(...q); } mctx.stroke(); };
   const seg=state.ride.segment;
+  // Contexto: pistas vecinas, remontes y lugares (recortados a la zona de esta pista).
+  const line=(pts,color,width,dash=[])=>{ mctx.setLineDash(dash); mctx.beginPath(); mctx.strokeStyle=color; mctx.lineWidth=width;
+    pts.forEach((q,i)=>{ const m=miniFit(...q); i?mctx.lineTo(...m):mctx.moveTo(...m); }); mctx.stroke(); mctx.setLineDash([]); };
+  mctx.globalAlpha=.45;
+  guide.near.forEach(n=>line(n.o.xz.filter((_,i)=>i%8===0), n.o.diff==='negra'?'#c9ced6':DIFF[n.o.diff].css, 1.2));
+  if(state.lifts) world.lifts.forEach(l=>line(l.pts,'#ffe14a',1,[3,3]));
+  mctx.globalAlpha=1; mctx.fillStyle='#9fb3cc'; mctx.font='bold 10px system-ui,sans-serif'; mctx.fillText('▲N',3,11);
+  POIS.forEach(q=>{ const [mx,my]=miniFit(q.x,q.z); if(mx>0&&mx<w&&my>8&&my<h){ mctx.fillRect(mx-2,my-2,4,4); mctx.fillText(q.name.split(' ').pop(),Math.min(mx+4,w-50),my+3); } });
   for(let k=0;k<nS;k++) path(Math.round(k*N/nS), Math.round((k+1)*N/nS), k===seg?'#fff':(k%2?'#52709a':'#7f9cc4'), k===seg?5:3);
   const idx=Math.floor(s/p.ds); if(idx>0) path(0,idx,'#35c3ff',3);
   const end=miniFit(...p.xz[N]); mctx.fillStyle='#fff'; mctx.fillRect(end[0]-3,end[1]-3,6,6);
@@ -942,7 +1159,7 @@ function startRide(){
   ['side','card','menu','summary'].forEach(i=>$(i).classList.add('hidden'));
   $('hud').classList.remove('hidden'); document.activeElement?.blur();
   camera.clearViewOffset(); uContour.value=0;
-  buildRideProps(p); paintPistes();
+  buildRideProps(p); buildGuides(p); paintPistes();
   $('hudName').textContent=p.name; $('hudDot').className='dot '+p.diff;
   $('bar').innerHTML=p.segments.map(()=>`<i style="flex:1"><b></b></i>`).join('');
   fitMini(p);
@@ -983,6 +1200,7 @@ function updateHud(p){
   $('tAlt').textContent=fmt(c.alt); $('tDist').textContent=fmt(r.s);
   $('tSlope').textContent=Math.round(c.slope); $('tSpeed').textContent=Math.round(r.s>0?r.v*3.6:0);
   $('tTime').textContent=fmtTime(r.t);
+  updateOrient(p);
   $('segName').textContent=p.segments[seg][0];
   $('segInfo').textContent=`Tramo ${seg+1}/${nS} · ${Math.floor(r.s/p.length*100)} % · quedan ${fmt(p.length-r.s)} m`;
   [...$('bar').children].forEach((el,k)=>el.firstChild.style.width=clamp(r.s/p.length*nS-k,0,1)*100+'%');
@@ -1039,40 +1257,34 @@ const toXZ = (lat,lon) => [(lon-LON0)*MX, (LAT0-lat)*MZ];
 const BB=`${AREA.s},${AREA.w},${AREA.n},${AREA.e}`;
 const PLACES='Veleta|Borreguiles|Pradollano|Laguna de las Yeguas|Hoya de la Mora';
 const QUERY=`[out:json][timeout:40][bbox:${BB}];
-(way["piste:type"="downhill"];relation["piste:type"="downhill"];way["aerialway"];
+(way["piste:type"="downhill"];relation["piste:type"="downhill"];way["aerialway"];way["building"];nwr["amenity"~"^(restaurant|cafe|bar)$"]["name"];
 nwr["name"~"${PLACES}"]["natural"];nwr["name"~"${PLACES}"]["place"];nwr["name"~"${PLACES}"]["aerialway"="station"];);
 out geom;`;
 const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 
 /* Datos publicados en el plano de pistas 2023-24, para contrastar. */
 const OFFICIAL={ 'aguila':[6329,1152], 'rio':[3258,550], 'maribel':[2088,360], 'fuente del tesoro':[942,285] };
+/* Correcciones a OpenStreetMap tras contrastar con listados de la estación (ver CONTRASTE.md). */
+const DIFF_FIX={ 'ribera del genil':'azul', 'collado a borreguiles':'azul' };
 const OSM_DIFF={novice:'verde',easy:'azul',intermediate:'roja',advanced:'negra',expert:'negra',freeride:'negra'};
 
 let terrainMesh=null, liftGroup=null, realPackage=null;
 
 /* Sustituye el mapa en pantalla por el que describen PISTES, POIS y heights. */
-function showWorld(lifts){
+function showWorld(lifts, buildings=[], spots=[]){
+  world={lifts,spots:[...spots],realBuildings:buildings.length>0};
   disposeObj(terrainMesh); terrainMesh=buildTerrainMesh(); scene.add(terrainMesh);
   PISTES.forEach(buildPisteMeshes);
-  liftGroup=new THREE.Group(); scene.add(liftGroup);
-  const mat=new THREE.LineBasicMaterial({color:0x33404f});
-  lifts.forEach(line=>{
-    const pts=[];
-    for(let i=1;i<line.length;i++){
-      const [a,b]=[line[i-1],line[i]], n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/30));
-      for(let j=0;j<=n;j++){ const x=lerp(a[0],b[0],j/n), z=lerp(a[1],b[1],j/n);
-        const v=toV(x,groundAlt(x,z),z); v.y+=.14; pts.push(v); }
-    }
-    liftGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts),mat));
-  });
+  buildLifts(lifts); buildBuildings(buildings,lifts);
   buildTrees(lifts); trees.visible=state.trees; setLight(state.light);
   buildLabels(); refreshPanel(); fit2d();
   state.selected=null; state.sector=''; state.query=''; $('search').value=''; $('card').classList.add('hidden');
   state.diffs=new Set(Object.keys(DIFF)); [...$('diffChips').children].forEach(b=>b.setAttribute('aria-pressed','true'));
   $('btnLifts').classList.toggle('hidden',!lifts.length);
   const real=state.mapMode==='real';
+  const deco = world.realBuildings ? '' : ' Edificios ilustrativos: descarga de nuevo los datos para ver los de OpenStreetMap.';
   $('mapNote').textContent = real
-    ? `Relieve y trazados reales (exageración vertical ×${VE.toLocaleString('es-ES')}). Métricas calculadas sobre el modelo de elevación: son aproximadas. No usar para orientarse en la montaña.`
+    ? deco.trim()+' '+`Relieve y trazados reales (exageración vertical ×${VE.toLocaleString('es-ES')}). Métricas calculadas sobre el modelo de elevación: son aproximadas. No usar para orientarse en la montaña.`
     : 'Mapa y relieve esquemáticos, con relieve exagerado ×1,5. No usar para orientarse en la montaña.';
   $('attrib').innerHTML = real
     ? 'Pistas © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a> (ODbL) · Relieve: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a>' : '';
@@ -1082,7 +1294,8 @@ function showWorld(lifts){
 }
 function clearWorld(){
   PISTES.forEach(p=>{ disposeObj(p.line); disposeObj(p.halo); });
-  if(liftGroup){ liftGroup.children.forEach(l=>l.geometry.dispose()); scene.remove(liftGroup); liftGroup=null; }
+  if(liftGroup){ liftGroup.traverse(o=>{ o.geometry?.dispose(); o.material?.dispose(); if(o.isInstancedMesh) o.dispose(); }); scene.remove(liftGroup); liftGroup=null; chairs=[]; }
+  disposeObj(houses); houses=null;
   disposeTrees();
   PISTES.length=0; POIS.length=0;
 }
@@ -1146,12 +1359,14 @@ async function downloadOSM(report){
 /* Admite la respuesta de Overpass o un GeoJSON exportado desde overpass turbo.
    Devuelve {pistes:[{name,diff,pts}], lifts:[pts], places:[{name,lat,lon,ele}]} con pts=[[lat,lon]]. */
 function normalizeOSM(json){
-  const out={pistes:[],lifts:[],places:[]};
+  const out={pistes:[],lifts:[],places:[],buildings:[],pois:[]};
   const add=(tags,lines,point)=>{
     const name=tags.name||tags['piste:name']||'', ref=tags.ref||tags['piste:ref']||'';
     if(tags['piste:type']==='downhill'){
       if(tags.area!=='yes') lines.forEach(pts=>out.pistes.push({name:name||(ref?`Pista ${ref}`:''), diff:OSM_DIFF[tags['piste:difficulty']]||'sin', pts}));
-    } else if(tags.aerialway && tags.aerialway!=='station' && tags.aerialway!=='pylon') lines.forEach(pts=>out.lifts.push(pts));
+    } else if(tags.aerialway && tags.aerialway!=='station' && tags.aerialway!=='pylon') lines.forEach(pts=>out.lifts.push({pts,name,type:tags.aerialway}));
+    else if(tags.building && lines.length) lines.forEach(pts=>out.buildings.push({pts,name,levels:parseFloat(tags['building:levels'])||null}));
+    else if(tags.amenity && name && point) out.pois.push({name,lat:point[0],lon:point[1]});
     else if(name && point && new RegExp(PLACES).test(name)) out.places.push({name,lat:point[0],lon:point[1],ele:parseFloat(tags.ele)||null});
   };
   if(Array.isArray(json.elements)){
@@ -1174,6 +1389,7 @@ function normalizeOSM(json){
       const g=f.geometry, pr=f.properties||{}, tags=pr.tags||pr; if(!g) continue;
       const flip=l=>l.map(c=>[c[1],c[0]]);
       if(g.type==='LineString') add(tags,[flip(g.coordinates)],flip(g.coordinates)[0]);
+      else if(g.type==='Polygon') add(tags,[flip(g.coordinates[0])],flip(g.coordinates[0])[0]);
       else if(g.type==='MultiLineString') add(tags,g.coordinates.map(flip),flip(g.coordinates[0])[0]);
       else if(g.type==='Point') add(tags,[],[g.coordinates[1],g.coordinates[0]]);
     }
@@ -1256,8 +1472,9 @@ function loadReal(pack){
   const groups=new Map();
   pack.osm.pistes.forEach((p,i)=>{
     const pts=p.pts.filter(inside).map(q=>toXZ(...q)); if(pts.length<2) return;
-    const key=p.name ? `${norm(p.name)}|${p.diff}` : `anon${i}`;
-    if(!groups.has(key)) groups.set(key,{name:p.name,diff:p.diff,segs:[]});
+    const diff=DIFF_FIX[norm(p.name||'')]||p.diff;
+    const key=p.name ? `${norm(p.name)}|${diff}` : `anon${i}`;
+    if(!groups.has(key)) groups.set(key,{name:p.name,diff,segs:[]});
     groups.get(key).segs.push(pts);
   });
   const places=pack.osm.places.filter(q=>inside([q.lat,q.lon]));
@@ -1282,7 +1499,19 @@ function loadReal(pack){
         note:'Trazado: OpenStreetMap. Métricas calculadas sobre el relieve.' + (off&&!k?` Plano oficial 2023-24: ${fmt(off[1][0])} m y ${fmt(off[1][1])} m de desnivel.`:'')});
     });
   }
-  const lifts=pack.osm.lifts.map(l=>l.filter(inside).map(q=>toXZ(...q))).filter(l=>l.length>1);
+  // Paquetes antiguos: cada remonte es sólo su trazado; el nombre se deduce de sus estaciones.
+  const stations=places.filter(q=>/^(Telesilla|Telecabina|Telesqu|Alfombra)/.test(q.name)).map(q=>({name:q.name,at:toXZ(q.lat,q.lon)}));
+  const lifts=pack.osm.lifts.map(l=>{
+    const raw=Array.isArray(l)?{pts:l}:l, pts=raw.pts.filter(inside).map(q=>toXZ(...q));
+    if(pts.length<2) return null;
+    const touches=st=>[pts[0],pts[pts.length-1]].some(e=>Math.hypot(e[0]-st.at[0],e[1]-st.at[1])<60);
+    const names=stations.filter(touches).map(st=>st.name);
+    // Sólo se asigna si el nombre aparece en los dos extremos.
+    const name=raw.name || names.find((n,i)=>names.indexOf(n)!==i) || '';
+    return {pts,name,type:raw.type||liftType(name)};
+  }).filter(Boolean);
+  const buildings=(pack.osm.buildings||[]).map(b=>({...b,pts:b.pts.filter(inside).map(q=>toXZ(...q))})).filter(b=>b.pts.length>3);
+  const spots=(pack.osm.pois||[]).filter(q=>inside([q.lat,q.lon])).map(q=>{ const [x,z]=toXZ(q.lat,q.lon); return {name:q.name,x,z}; });
   if(!tracks.length){ ({X0,X1,Z0,Z1,GX,GZ,heights}=prev); throw new Error('no hay pistas utilizables dentro del área'); }
   clearWorld();
   tracks.sort((a,b)=>b.named-a.named || a.name.localeCompare(b.name,'es'));
@@ -1290,7 +1519,7 @@ function loadReal(pack){
   const top=new Set(tracks.filter(t=>t.named).sort((a,b)=>b.length-a.length).slice(0,12));
   tracks.forEach(t=>t.featured=top.has(t));
   PISTES.push(...tracks); POIS.push(...pois);
-  VE=1.3; state.mapMode='real'; realPackage=pack; showWorld(lifts);
+  VE=1.3; state.mapMode='real'; realPackage=pack; showWorld(lifts,buildings,spots);
 }
 
 /* ---------- Caché en el navegador (opcional) ---------- */
@@ -1430,7 +1659,8 @@ function frame(){
   const flat2d=is2d(), low=riding();
   scene.fog.near = flat2d?1000:low?12:80; scene.fog.far = flat2d?2000:low?85:230;
   uContour.value = flat2d?1:0; sky.visible=!flat2d; sky.position.copy(camera.position);
-  updateLabels(); updateMapInfo();
+  if(!reduceMotion && state.lifts) moveChairs(clock.elapsedTime);
+  updateLabels(); updateRideLabels(); updateMapInfo();
   renderer.render(scene,activeCamera());
 }
 
@@ -1440,7 +1670,7 @@ overview(.01); camera.position.copy(state.tween.p1); controls.target.copy(state.
 $('loading').classList.add('hidden'); $('menu').classList.remove('hidden');
 window.__snReady=true;
 /* Ganchos para pruebas desde la consola. */
-window.__sn={state,PISTES,POIS,sample,groundAlt,stepRide,loadReal,setView,setLight,camera2d,treeCount:()=>trees?.count};
+window.__sn={state,guide:()=>guide,world:()=>world,PISTES,POIS,sample,groundAlt,stepRide,loadReal,setView,setLight,camera2d,treeCount:()=>trees?.count};
 renderer.setAnimationLoop(frame);
 </script>
 </body>
