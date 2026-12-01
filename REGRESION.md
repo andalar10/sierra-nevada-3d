@@ -6,7 +6,8 @@ buildPanel, applyFilters, selectPiste, startRide, stepRide, setMult, setPaused, 
 drawMini, finishRide, leaveRide, goMenu, loadSchema, loadReal, downloadHeights, downloadOSM,
 normalizeOSM, trackFromPath, restoreData, buildTrees, lightTrees, setLight, bakeTerrainLight,
 buildArch, covered, liftType, buildLifts, moveChairs, buildBuildings, findCrossings, buildGuides,
-updateOrient, updateRideLabels, setView, fit2d, frame2d, overview2d
+updateOrient, updateRideLabels, buildRefs, enterTrack, findJunctions, optionsFrom, liftRoutes, updateChoice, takeOption,
+enterLift, stepLift, updateLiftCamera, finishRide, endRoute, setView, fit2d, frame2d, overview2d
 
 ## Prueba manual
 - [ ] El menú carga sin errores en consola.
@@ -19,3 +20,4 @@ updateOrient, updateRideLabels, setView, fit2d, frame2d, overview2d
 - [ ] Mapa 2D: desplazar, ampliar, elegir pista (lista y clic), bajar y volver al mapa.
 - [ ] La app arranca con datos reales; El Águila ronda 6,2 km y 1.152 m de desnivel.
 - [ ] En la bajada se ven remontes, edificios, carteles de cruce, rótulos y el minimapa con contexto.
+- [ ] En un cruce se puede cambiar de pista; al final se puede coger un remonte, llegar arriba y seguir; el resumen lista los tramos.

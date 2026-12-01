@@ -1,5 +1,11 @@
 # Historial de funcionalidades
 
+## Recorridos (2026-12-01)
+- En los cruces se puede cambiar a otra pista o embarcar en un remonte (botones o flechas ← ↑ →), con opción «Parar en cruces».
+- Al final de una pista o remonte se elige cómo seguir.
+- Subida en primera persona en telesillas, telecabinas, telesquís y cintas, con «Llegar ya».
+- Resumen del recorrido completo: pistas, remontes, distancia, desnivel y tiempo.
+
 ## Entorno y orientación (2026-12-01)
 - Remontes con torres, cables y sillas o cabinas en movimiento, visibles también en la bajada.
 - Edificios: plantas reales de OpenStreetMap si los datos descargados los incluyen; si no, casas ilustrativas en Pradollano, Borreguiles y estaciones.

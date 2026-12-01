@@ -105,6 +105,17 @@
   #rideLabels .lbl{pointer-events:none;font-size:11px}
   #rideLabels .lift{background:rgba(255,225,74,.94);color:#1a1500;border-radius:6px;font-weight:600}
 
+  /* ---------- Recorridos ---------- */
+  #choice{position:fixed;left:50%;transform:translateX(-50%);z-index:6;width:max-content;max-width:calc(100% - 24px);padding:8px 10px;text-align:center}
+  #choiceTitle{display:block;font-size:11px;color:var(--muted);margin-bottom:6px}
+  .opts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+  .opt{display:flex;gap:8px;align-items:center;text-align:left;font-size:13px;line-height:1.25}
+  .opt small{display:block;font-size:11px;opacity:.75}
+  .opt.on{outline:3px solid #ffe14a}
+  #routeDlg .opts{flex-direction:column;margin-bottom:14px} #routeDlg .opt{padding:10px 14px}
+  #sumRoute{text-align:left;font-size:12px;margin:0 0 16px;padding-left:20px;max-height:28vh;overflow:auto}
+  #btnAsk.on{background:var(--accent);color:#04121f}
+
   /* ---------- Vista 2D/3D ---------- */
   #sideHead .tools{display:flex;gap:6px}
   #btnView{padding:5px 12px;font-weight:700}
@@ -130,6 +141,7 @@
     #mini{width:158px;padding:8px} #miniMap{height:90px}
     #telemetry b{font-size:17px} #telemetry label{font-size:9px}
     #controls button{padding:8px 9px} #controls{gap:5px}
+    #choice .opts{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start} #choice .opt{flex:0 0 auto;font-size:12px;padding:7px 9px}
   }
 </style>
 <script type="importmap">
@@ -187,8 +199,20 @@
       <button id="btnPause" class="primary">⏸ Pausar</button>
       <button id="btn1x">1x</button><button id="btn2x">2x</button><button id="btn5x">5x</button><button id="btn10x">10x</button>
       <button id="btnCam">Cámara: casco</button>
+      <button id="btnAsk" aria-pressed="false">Parar en cruces</button>
       <button id="btnExit">✕ Salir</button>
     </div>
+  </div>
+</div>
+
+<div id="choice" class="panel hidden" aria-live="polite"><span id="choiceTitle"></span><div class="opts" id="choiceOpts"></div></div>
+
+<!-- Fin de tramo: elegir cómo seguir -->
+<div id="routeDlg" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="routeTitle">
+  <div class="panel modal">
+    <h2 id="routeTitle"></h2><p id="routeText"></p>
+    <div class="opts" id="routeOpts"></div>
+    <div class="actions"><button id="btnFinish">Terminar recorrido</button></div>
   </div>
 </div>
 
@@ -224,6 +248,7 @@
   <div class="panel modal">
     <h2 id="sumTitle">¡Bajada completada!</h2><p id="sumName"></p>
     <div class="metrics" id="sumMetrics"></div>
+    <ol id="sumRoute"></ol>
     <div class="actions">
       <button class="primary" id="btnRepeat">↻ Repetir bajada</button>
       <button id="btnChange">Cambiar de pista</button>
@@ -587,7 +612,7 @@ function disposeObj(o){ if(!o) return; scene.remove(o); o.geometry.dispose(); o.
 
 /* Pista "pisada" y balizas, sólo durante la bajada. */
 let rideProps = [];
-function buildRideProps(p){
+function buildRideProps(p,from=0){
   clearRideProps();
   rideProps.push(ribbon(p,-24,24,.025, flat(0xbfdcf7,.55,1)));
   rideProps.push(ribbon(p,-27,-24,.04, flat(DIFF[p.diff].color,.9,2)));
@@ -613,7 +638,8 @@ function buildRideProps(p){
   let b=0;
   for(let i=0;i<n;i++){ const f=frame(i*20+10); for(let j=0;j<3;j++) put(marks,b++,f,(hash(i,j)-.5)*40,.027,.12); }
   scene.add(poles,heads,caps,marks); rideProps.push(poles,heads,caps,marks);
-  buildArch(p,48,'SALIDA',frame); buildArch(p,p.length,'META',frame);
+  if(from<40) buildArch(p,48,'SALIDA',frame);
+  buildArch(p,p.length,'META',frame);
 }
 /* Arco de salida / meta. */
 function buildArch(p,s,text,frame){
@@ -721,6 +747,7 @@ function buildLifts(lifts){
       const ang=Math.atan2(dx,dz); if(!carpet) towers.push({v,ang,h:H}); return {p:v.clone().setY(v.y+H),ang}; });
     const side=(t,k)=>t.p.clone().add(new THREE.Vector3(Math.cos(t.ang)*.032*k,0,-Math.sin(t.ang)*.032*k));
     for(let i=0;i<n;i++) [-1,1].forEach(k=>cable.push(side(tops[i],k),side(tops[i+1],k)));
+    Object.assign(l,{len,tops,at});
     if(!carpet && !drag){
       const kind=l.type==='gondola'||l.type==='cable_car'?'cabin':'chair', gap=kind==='cabin'?110:55;
       const path=[-1,1].map(k=>tops.map(t=>side(t,k)));
@@ -857,8 +884,11 @@ function buildGuides(p){
     spots.forEach((q,i)=>{ d.position.copy(toV(q.x,groundAlt(q.x,q.z),q.z)); d.updateMatrix(); m.setMatrixAt(i,d.matrix); });
     scene.add(m); rideProps.push(m);
   });
+  buildRefs((x,z,r)=>{ for(let s=0;s<=p.length;s+=40) if(dist2(sample(p,s),x,z)<r) return true; return false; });
+}
+/* Rótulos de lugares y remontes cercanos al trayecto (pista o remonte). */
+function buildRefs(near){
   guide.refs=[]; $('rideLabels').innerHTML='';
-  const near=(x,z,r)=>{ for(let s=0;s<=p.length;s+=40) if(dist2(sample(p,s),x,z)<r) return true; return false; };
   const add=(text,cls,x,z,lift,range)=>{ const el=document.createElement('div'); el.className='lbl '+cls; el.textContent=text; el.style.display='none';
     $('rideLabels').appendChild(el); const v=toV(x,groundAlt(x,z),z); v.y+=lift; guide.refs.push({el,v,x,z,text,range,cls}); };
   POIS.forEach(q=>add(`▲ ${q.name}`,'poi',q.x,q.z,.5,2500));
@@ -881,7 +911,7 @@ function updateOrient(p){
 function updateRideLabels(){
   const show=state.mode==='ride' && state.labels;
   $('rideLabels').classList.toggle('hidden',!show); if(!show) return;
-  const c=sample(byId(state.selected),state.ride.s), used=[], max=innerWidth<=760?4:7;
+  const c=riderPos(), used=[], max=innerWidth<=760?4:7;
   guide.refs.map(r=>({r,d:dist2(r,c.x,c.z)})).sort((a,b)=>a.d-b.d).forEach(({r,d})=>{
     let on=used.length<max && d<r.range && d>25;
     if(on){ proj.copy(r.v).project(camera); on=proj.z<1&&Math.abs(proj.x)<.95&&Math.abs(proj.y)<.9; }
@@ -903,7 +933,7 @@ function setLight(name){
 }
 
 /* ---------- Mapa 2D ---------- */
-const riding = () => state.mode==='ride'||state.mode==='summary';
+const riding = () => state.mode==='ride'||state.mode==='summary'||state.mode==='choose';
 const is2d = () => state.view==='2d' && !riding() && state.mode!=='menu';
 const activeCamera = () => is2d() ? camera2d : camera;
 function syncControls(){ controls.enabled=!riding()&&!is2d(); controls2d.enabled=is2d(); }
@@ -1152,52 +1182,66 @@ function cameraGoal(p, s){
   return {eye, look, roll: reduceMotion?0:clamp(turn*.28,-.17,.17)};
 }
 
+/* Empieza un recorrido en la pista seleccionada. */
 function startRide(){
   const p=byId(state.selected); if(!p) return;
   state.mode='ride'; state.tween=null; state.tween2=null; syncControls();
-  Object.assign(state.ride,{s:0,t:0,wall:0,v:0,vmax:0,paused:false,segment:-1});
-  ['side','card','menu','summary'].forEach(i=>$(i).classList.add('hidden'));
+  Object.assign(state.ride,{s:0,t:0,wall:0,v:0,vmax:0,paused:false,segment:-1,lift:null,from:0,legT:0,legs:[],start:p.id});
+  ['side','card','menu','summary','routeDlg'].forEach(i=>$(i).classList.add('hidden'));
   $('hud').classList.remove('hidden'); document.activeElement?.blur();
   camera.clearViewOffset(); uContour.value=0;
-  buildRideProps(p); buildGuides(p); paintPistes();
+  camera.fov = camera.aspect<1?80:68; camera.updateProjectionMatrix();
+  enterTrack(p,0,true);
+  setPaused(false); setMult(state.ride.mult); updateHud(p); updateRideCamera(p,1);
+}
+/* Prepara una pista (desde la distancia s) dentro del recorrido en curso. */
+function enterTrack(p,s,snap){
+  const r=state.ride;
+  state.selected=p.id; Object.assign(r,{s,from:s,legT:r.t,segment:-1,lift:null,pending:null,asked:new Set()});
+  buildRideProps(p,s); buildGuides(p); paintPistes();
+  r.junctions=findJunctions(p).filter(j=>j.s>s+40);
+  hideChoice();
   $('hudName').textContent=p.name; $('hudDot').className='dot '+p.diff;
   $('bar').innerHTML=p.segments.map(()=>`<i style="flex:1"><b></b></i>`).join('');
   fitMini(p);
-  camera.fov = camera.aspect<1?80:68; camera.updateProjectionMatrix();
-  const g=cameraGoal(p,0); camState.pos.copy(g.eye); camState.look.copy(g.look); camState.roll=0;
-  setPaused(false); setMult(state.ride.mult); updateHud(p); updateRideCamera(p,1);
+  const g=cameraGoal(p,s);
+  if(snap || g.eye.distanceTo(camState.pos)>1.2){ camState.pos.copy(g.eye); camState.look.copy(g.look); camState.roll=0; }
 }
 function setPaused(v){
   state.ride.paused=v;
   $('btnPause').textContent=v?'▶ Reanudar':'⏸ Pausar';
-  $('hudState').textContent=v?'En pausa':'Bajando…';
+  $('hudState').textContent=v?'En pausa':state.ride.lift?'Subiendo…':'Bajando…';
 }
 const SPEEDS=[1,2,5,10];
 function setMult(m){ state.ride.mult=m; SPEEDS.forEach(k=>$(`btn${k}x`).classList.toggle('on',m===k)); }
 
 function stepRide(dt){
   const r=state.ride, p=byId(state.selected);
+  if(r.lift){ stepLift(dt); return; }
   if(r.paused) return;
   // A velocidades altas se integra en pasos cortos para que la física no cambie.
   let pending=dt*r.mult;
-  while(pending>1e-6 && r.s<p.length){
+  const stop=r.pending?r.pending.s:p.length;
+  while(pending>1e-6 && r.s<stop){
     const sim=Math.min(pending,.1); pending-=sim;
     // Velocidad objetivo según la pendiente, con arranque progresivo.
     const target=5+38*Math.max(sample(p,r.s).sin,0);
     r.v += (target-r.v)*(1-Math.exp(-sim/1.6));
     const v=Math.max(r.v,2.5);
-    const left=p.length-r.s, used=Math.min(sim, left/v);
-    r.s = used<sim ? p.length : r.s+v*sim;
+    const left=stop-r.s, used=Math.min(sim, left/v);
+    r.s = used<sim ? stop : r.s+v*sim;
     r.t += used; r.wall += used/r.mult; r.vmax=Math.max(r.vmax,v);
   }
   updateHud(p);
-  if(r.s>=p.length) finishRide(p);
+  if(r.pending && r.s>=r.pending.s) takeOption(r.pending);
+  else if(r.s>=p.length) finishRide();
+  else updateChoice(p);
 }
 function updateHud(p){
   const r=state.ride, c=sample(p,r.s), nS=p.segments.length;
   const seg=Math.min(nS-1, Math.floor(r.s/p.length*nS));
   r.segment=seg;
-  $('tAlt').textContent=fmt(c.alt); $('tDist').textContent=fmt(r.s);
+  $('tAlt').textContent=fmt(c.alt); $('tDist').textContent=fmt(skied()+r.s-r.from);
   $('tSlope').textContent=Math.round(c.slope); $('tSpeed').textContent=Math.round(r.s>0?r.v*3.6:0);
   $('tTime').textContent=fmtTime(r.t);
   updateOrient(p);
@@ -1207,6 +1251,7 @@ function updateHud(p){
   drawMini(p,r.s);
 }
 function updateRideCamera(p,dt){
+  if(state.ride.lift){ updateLiftCamera(dt); return; }
   const g=cameraGoal(p,state.ride.s), m=state.ride.mult, k=1-Math.exp(-dt*7*Math.min(m,4));
   camState.pos.lerp(g.eye,k); camState.look.lerp(g.look,k); camState.roll=lerp(camState.roll,g.roll*Math.min(1,2/m),Math.min(1,k*.6));
   const ground=toY(groundAlt(camState.pos.x/SC, camState.pos.z/SC));
@@ -1215,27 +1260,276 @@ function updateRideCamera(p,dt){
   if(!state.ride.paused && !reduceMotion) camera.position.y += Math.sin(state.ride.wall*9)*.0025;
   camera.up.set(0,1,0); camera.lookAt(camState.look); camera.rotateZ(camState.roll);
 }
-function finishRide(p){
-  const r=state.ride; state.mode='summary'; $('hudState').textContent='Completada';
-  $('sumName').textContent=`${p.name} · ${DIFF[p.diff].label.toLowerCase()} · ${p.sector}`;
+
+/* =====================================================================
+   RECORRIDOS: enlazar pistas y remontes
+   ===================================================================== */
+const baseName = t => t.name.replace(/ \(\d+\)$/,'');
+const boxes=new WeakMap();
+function nearBox(t,x,z,m){
+  let b=boxes.get(t);
+  if(!b){ const xs=t.xz.map(q=>q[0]), zs=t.xz.map(q=>q[1]); boxes.set(t,b=[Math.min(...xs),Math.max(...xs),Math.min(...zs),Math.max(...zs)]); }
+  return x>b[0]-m && x<b[1]+m && z>b[2]-m && z<b[3]+m;
+}
+/* Punto de la pista o más cercano a (x,z). */
+function closest(o,x,z){
+  let d=1e9, i=0;
+  for(let k=0;k<=N;k+=2){ const v=Math.hypot(o.xz[k][0]-x,o.xz[k][1]-z); if(v<d){ d=v; i=k; } }
+  return {d, s:i*o.ds, alt:o.alt[i]};
+}
+/* Estaciones de un remonte, ordenadas de abajo arriba. La telecabina admite los dos sentidos. */
+function liftRoutes(l){
+  if(!l.tops) return [];
+  const a=l.pts[0], b=l.pts[l.pts.length-1], ha=groundAlt(...a), hb=groundAlt(...b);
+  const up = ha<=hb ? {l,dir:1,from:a,to:b,rise:hb-ha} : {l,dir:-1,from:b,to:a,rise:ha-hb};
+  return l.type==='gondola' ? [up,{l,dir:-up.dir,from:up.to,to:up.from,rise:-up.rise}] : [up];
+}
+function liftTitle(route){
+  const [x,z]=route.to;
+  const near=POIS.map(q=>({q,d:dist2(q,x,z)})).sort((a,b)=>a.d-b.d)[0];
+  let where=near&&near.d<450&&!liftLabel(route.l).includes(near.q.name) ? ` a ${near.q.name}` : '';
+  // Remonte sin nombre ni lugar conocido arriba: se indica la pista más cercana a la llegada.
+  if(!where && !route.l.name){
+    const t=PISTES.filter(o=>o.named&&nearBox(o,x,z,250)).map(o=>({o,d:closest(o,x,z).d})).sort((a,b)=>a.d-b.d)[0];
+    if(t&&t.d<250) where=` hacia ${baseName(t.o)}`;
+  }
+  return liftLabel(route.l)+where;
+}
+const liftOption = (route,extra) => ({type:'lift',route,name:liftTitle(route),
+  detail:`${route.rise<0?'baja':'sube'} ${fmt(Math.abs(route.rise))} m · ${fmt(route.l.len)} m`,...extra});
+const trackOption = (o,t,extra) => ({type:'track',track:o,t,name:o.name,
+  detail:`${DIFF[o.diff].label.toLowerCase()} · quedan ${fmt(o.length-t)} m`,...extra});
+/* Rumbo de una pista en la distancia s. */
+function headingAt(p,s){ const a=sample(p,s-15), b=sample(p,s+35); return Math.atan2(b.z-a.z,b.x-a.x); }
+const angle=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a));
+/* Puntos intermedios de la pista donde se puede cambiar a otra o embarcar en un remonte. */
+function findJunctions(p){
+  const mine=[]; for(let s=0;s<=p.length;s+=12) mine.push({...sample(p,s),s});
+  const off=(x,z)=>mine.reduce((d,m)=>Math.min(d,Math.hypot(m.x-x,m.z-z)),1e9);
+  const list=[];
+  for(const o of PISTES){
+    if(o===p) continue;
+    let run=null;
+    const close=()=>{ if(!run) return; const best=run; run=null;
+      const {m,c}=best, t=c.s;
+      if(m.s<60 || m.s>p.length-60 || o.length-t<120) return;
+      const out=sample(o,t+90), turn=angle(headingAt(p,m.s),headingAt(o,t+20));
+      // Sólo si de verdad se separa, no obliga a dar media vuelta y no hay un salto de altura.
+      if(off(out.x,out.z)<32 || Math.abs(turn)>1.9 || Math.abs(m.alt-c.alt)>20) return;
+      list.push(trackOption(o,t,{s:m.s, side:Math.sign(angle(headingAt(p,m.s),Math.atan2(out.z-sample(p,m.s).z,out.x-sample(p,m.s).x)))||1, walk:0}));
+    };
+    for(const m of mine){
+      if(!nearBox(o,m.x,m.z,30)){ close(); continue; }
+      const c=closest(o,m.x,m.z);
+      if(c.d<30) run={m,c}; else close();     // se queda el último punto en común: la bifurcación
+    }
+    close();
+  }
+  world.lifts.forEach(l=>liftRoutes(l).forEach(route=>{
+    let best=null;
+    for(const m of mine){ const d=Math.hypot(m.x-route.from[0],m.z-route.from[1]); if(d<70&&(!best||d<best.d)) best={d,m}; }
+    if(!best || best.m.s<60 || best.m.s>p.length-60) return;
+    const c=sample(p,best.m.s), side=Math.sign(angle(headingAt(p,best.m.s),Math.atan2(route.from[1]-c.z,route.from[0]-c.x)))||1;
+    list.push(liftOption(route,{s:best.m.s,side,walk:best.d}));
+  }));
+  list.sort((a,b)=>a.s-b.s);
+  const key=j=>j.type==='lift'?j.name:baseName(j.track);
+  return list.filter((j,i)=>!list.slice(0,i).some(k=>key(k)===key(j) && j.s-k.s<250));
+}
+/* Cómo se puede seguir desde un punto: final de pista o llegada de un remonte. */
+function optionsFrom(x,z,alt,{skipTrack,skipLift}={}){
+  for(const radius of [150,450]){
+    const tracks=[], lifts=[];
+    for(const o of PISTES){
+      if(o===skipTrack || !nearBox(o,x,z,radius)) continue;
+      let best=null;
+      for(let k=0;k<=N;k+=2){ const t=k*o.ds; if(o.length-t<120) break;
+        const d=Math.hypot(o.xz[k][0]-x,o.xz[k][1]-z);
+        // Se prefiere el punto más alto de la pista entre los casi igual de cercanos.
+        if(d<radius && o.alt[k]<alt+15 && (!best||d<best.d-30)) best={d,t};
+      }
+      if(best) tracks.push(trackOption(o,best.t,{walk:best.d}));
+    }
+    world.lifts.forEach(l=>{ if(l===skipLift) return; liftRoutes(l).forEach(route=>{
+      const d=Math.hypot(route.from[0]-x,route.from[1]-z);
+      if(d<radius && route.rise>0 && groundAlt(...route.from)<alt+25) lifts.push(liftOption(route,{walk:d}));
+    }); });
+    const near=(a,b)=>a.walk-b.walk, seen=new Set();
+    const unique=tracks.sort(near).filter(t=>!seen.has(baseName(t.track))&&seen.add(baseName(t.track)));
+    const out=[...unique.slice(0,6),...lifts.sort(near).slice(0,4)];
+    if(out.length) return out;
+  }
+  return [];
+}
+function optionButton(o,extra,onClick){
+  const b=document.createElement('button'); b.className='opt';
+  const icon=o.type==='lift'?'🚡':`<span class="dot ${o.track.diff}"></span>`;
+  b.innerHTML=`${icon}<div>${esc(o.name)}<small>${esc(extra)}</small></div>`;
+  b.onclick=onClick; return b;
+}
+const walkText = o => o.walk>45 ? ` · enlace a ${fmt(Math.round(o.walk/10)*10)} m` : '';
+let shownChoice='';
+function hideChoice(){ shownChoice=''; $('choice').classList.add('hidden'); }
+/* Aviso de cruce: aparece unos segundos antes de llegar. */
+function updateChoice(p){
+  const r=state.ride, range=Math.max(170, r.v*r.mult*6);
+  const ahead=r.junctions.filter(j=>j.s>r.s+1 && j.s-r.s<range).slice(0,4);
+  if(r.pending && !ahead.includes(r.pending)) ahead.unshift(r.pending);
+  if(!ahead.length){ hideChoice(); return; }
+  const key=ahead.map(j=>r.junctions.indexOf(j)).join()+'|'+r.junctions.indexOf(r.pending);
+  if(key!==shownChoice){
+    shownChoice=key; const box=$('choiceOpts'); box.innerHTML='';
+    const keep=document.createElement('button'); keep.className='opt'+(r.pending?'':' on'); keep.innerHTML=`<div>↑ Seguir<small>${esc(p.name)}</small></div>`;
+    keep.onclick=()=>choose(null); box.appendChild(keep);
+    ahead.forEach(j=>{ const b=optionButton(j,'',()=>choose(j)); b.classList.toggle('on',r.pending===j); b.j=j; box.appendChild(b); });
+    $('choice').classList.remove('hidden');
+  }
+  $('choiceTitle').textContent=r.pending?`Cambiarás a ${r.pending.name}`:'Cruce a la vista: elige (← ↑ →)';
+  [...$('choiceOpts').children].forEach(b=>{ if(b.j) b.querySelector('small').textContent=`${b.j.side>0?'→':'←'} a ${fmt(Math.max(0,b.j.s-r.s))} m · ${b.j.type==='lift'?b.j.detail.split(' · ')[0]:DIFF[b.j.track.diff].label.toLowerCase()}`; });
+  $('choice').style.bottom=($('bottomHud').offsetHeight+20)+'px';
+  if(r.ask && !r.pending && ahead.some(j=>!r.asked.has(j))){ ahead.forEach(j=>r.asked.add(j)); setPaused(true); }
+}
+function choose(j){
+  const r=state.ride; r.pending=j; document.activeElement?.blur();
+  r.junctions.forEach(k=>{ if(k.s-r.s<Math.max(170, r.v*r.mult*6)) r.asked.add(k); });   // ya vistos
+  if(r.ask && r.paused) setPaused(false);
+  updateChoice(byId(state.selected));
+}
+const skied = () => state.ride.legs.reduce((a,l)=>a+(l.type==='pista'?l.dist:0),0);
+/* Anota en el recorrido el tramo que se está terminando. */
+function closeLeg(){
+  const r=state.ride;
+  if(r.lift){
+    const f=clamp(r.lift.d/r.lift.l.len,0,1);
+    r.legs.push({type:'remonte',name:r.lift.name,dist:r.lift.d,rise:r.lift.rise*f,time:r.t-r.legT});
+  } else {
+    const p=byId(state.selected), dist=r.s-r.from;
+    if(dist>1) r.legs.push({type:'pista',name:p.name,diff:p.diff,dist,drop:sample(p,r.from).alt-sample(p,r.s).alt,time:r.t-r.legT});
+  }
+  r.legT=r.t;
+}
+function takeOption(o){
+  closeLeg(); hideChoice(); $('routeDlg').classList.add('hidden');
+  const r=state.ride, resume=state.mode==='choose';
+  state.mode='ride'; $('hud').classList.remove('hidden');
+  if(o.type==='lift') enterLift(o); else { r.v=Math.min(r.v,12); enterTrack(o.track,o.t,resume&&o.walk>120); updateHud(o.track); }
+  setPaused(false);
+}
+/* ---------- Subida en remonte ---------- */
+const LIFT_SPEED={gondola:5,cable_car:7,chair_lift:3.5,drag_lift:2.5,'t-bar':2.5,platter:2.5,magic_carpet:1};
+function enterLift(o){
+  const r=state.ride, {route}=o, l=route.l;
+  r.lift={...route,name:o.name,d:0}; r.pending=null; r.v=LIFT_SPEED[l.type]||3;
+  clearRideProps(); guide={cross:[],refs:[],near:[]};
+  buildRefs((x,z,range)=>{ for(let d=0;d<=l.len;d+=40){ const q=l.at(d); if(Math.hypot(q[0]-x,q[1]-z)<range) return true; } return false; });
+  paintPistes();
+  $('hudName').textContent=o.name; $('hudDot').className='dot';
+  $('bar').innerHTML='<i style="flex:1"><b></b></i>';
+  fitMini({xz:l.pts});
+  $('choiceOpts').innerHTML=''; const skip=document.createElement('button'); skip.className='opt'; skip.textContent='⏭ Llegar ya';
+  skip.onclick=()=>{ const left=l.len-r.lift.d; r.t+=left/r.v; r.lift.d=l.len; finishRide(); };
+  $('choiceOpts').appendChild(skip); $('choiceTitle').textContent='En el remonte'; $('choice').classList.remove('hidden');
+  updateLiftCamera(1,true); updateLiftHud();
+}
+function liftPoint(d){ const L=state.ride.lift, q=L.l.at(L.dir>0?d:L.l.len-d); return {x:q[0],z:q[1]}; }
+function riderPos(){ return state.ride.lift ? liftPoint(state.ride.lift.d) : sample(byId(state.selected),state.ride.s); }
+function stepLift(dt){
+  const r=state.ride, L=r.lift;
+  if(r.paused) return;
+  const sim=Math.min(dt*r.mult,(L.l.len-L.d)/r.v); L.d+=sim*r.v; r.t+=sim; r.wall+=dt;
+  updateLiftHud();
+  if(L.d>=L.l.len-.01) finishRide();
+  else $('choice').style.bottom=($('bottomHud').offsetHeight+20)+'px';
+}
+function updateLiftHud(){
+  const r=state.ride, L=r.lift, c=liftPoint(L.d), b=liftPoint(Math.min(L.d+40,L.l.len));
+  const alt=groundAlt(c.x,c.z);
+  $('tAlt').textContent=fmt(alt); $('tDist').textContent=fmt(L.d);
+  $('tSlope').textContent=Math.round((groundAlt(b.x,b.z)-alt)/Math.max(Math.hypot(b.x-c.x,b.z-c.z),1)*100);
+  $('tSpeed').textContent=Math.round(r.v*3.6); $('tTime').textContent=fmtTime(r.t);
+  $('segName').textContent=L.rise<0?'Bajando en remonte':'Subiendo en remonte';
+  $('segInfo').textContent=`Quedan ${fmt(L.l.len-L.d)} m`;
+  $('bar').firstChild.firstChild.style.width=L.d/L.l.len*100+'%';
+  const deg=(Math.atan2(b.x-c.x,c.z-b.z)*180/Math.PI+360)%360;
+  $('heading').textContent=`Rumbo ${COMPASS[Math.round(deg/45)%8]}`; $('nextCross').textContent=`Llegada: ${L.name}`;
+  const ref=guide.refs.map(q=>({q,d:dist2(q,c.x,c.z)})).sort((u,v)=>u.d-v.d)[0];
+  $('nearInfo').textContent=ref?`Cerca: ${ref.q.text.replace(/^(▲|🚡) /,'')} · ${fmt(Math.round(ref.d/10)*10)} m`:'';
+  drawMiniLift(c);
+}
+function drawMiniLift(c){
+  const w=mini.clientWidth, h=mini.clientHeight, L=state.ride.lift;
+  mctx.clearRect(0,0,w,h); mctx.lineCap='round';
+  const line=(pts,color,width)=>{ mctx.beginPath(); mctx.strokeStyle=color; mctx.lineWidth=width;
+    pts.forEach((q,i)=>{ const m=miniFit(...q); i?mctx.lineTo(...m):mctx.moveTo(...m); }); mctx.stroke(); };
+  mctx.globalAlpha=.4; PISTES.forEach(o=>{ if(nearBox(o,c.x,c.z,700)) line(o.xz.filter((_,i)=>i%10===0), o.diff==='negra'?'#c9ced6':DIFF[o.diff].css,1.2); });
+  mctx.globalAlpha=1; line(L.l.pts,'#ffe14a',3);
+  const end=miniFit(...L.to); mctx.fillStyle='#fff'; mctx.fillRect(end[0]-3,end[1]-3,6,6);
+  mctx.beginPath(); mctx.arc(...miniFit(c.x,c.z),6,0,7); mctx.fillStyle='#ffe14a'; mctx.fill(); mctx.lineWidth=2; mctx.strokeStyle='#07111f'; mctx.stroke();
+}
+/* Vista desde la silla: sigue el cable, algo separada para no chocar con las demás. */
+function liftEye(d){
+  const L=state.ride.lift, l=L.l, n=l.tops.length-1;
+  const u=clamp((L.dir>0?d:l.len-d)/l.len,0,1)*n, j=Math.min(Math.floor(u),n-1), a=l.tops[j], b=l.tops[j+1];
+  const v=new THREE.Vector3().lerpVectors(a.p,b.p,u-j), k=L.dir*.075;
+  v.x+=Math.cos(a.ang)*k; v.z-=Math.sin(a.ang)*k; v.y-=.015;
+  v.y=Math.max(v.y, toY(groundAlt(v.x/SC,v.z/SC))+.05);
+  return v;
+}
+function updateLiftCamera(dt,snap){
+  const L=state.ride.lift, ahead=Math.min(L.d+120,L.l.len);
+  const eye=liftEye(Math.min(L.d,L.l.len-25)), look=liftEye(ahead); look.y-=.11;   // algo hacia abajo, para ver las pistas
+  const k=snap?1:1-Math.exp(-dt*8*Math.min(state.ride.mult,4));
+  camState.pos.lerp(eye,k); camState.look.lerp(look,k); camState.roll=0;
+  camera.position.copy(camState.pos); camera.up.set(0,1,0); camera.lookAt(camState.look);
+}
+/* ---------- Final de tramo ---------- */
+function finishRide(){
+  const r=state.ride, lift=r.lift;
+  let x,z,alt,skip;
+  if(lift){ [x,z]=lift.to; alt=groundAlt(x,z); skip={skipLift:lift.l}; }
+  else { const p=byId(state.selected), c=sample(p,p.length); ({x,z,alt}=c); skip={skipTrack:p}; }
+  const options=optionsFrom(x,z,alt,skip);
+  hideChoice();
+  if(!options.length){ endRoute(); return; }
+  state.mode='choose'; $('hud').classList.add('hidden');
+  const name=lift?lift.name:byId(state.selected).name;
+  $('routeTitle').textContent=lift?'Fin del remonte':'Fin de la pista';
+  $('routeText').textContent=`${name} · ${fmt(alt)} m. ¿Cómo sigues?`;
+  const box=$('routeOpts'); box.innerHTML='';
+  options.forEach(o=>box.appendChild(optionButton(o,o.detail+walkText(o),()=>takeOption(o))));
+  $('routeDlg').classList.remove('hidden'); box.firstChild.focus();
+}
+/* Cierra el recorrido y muestra el resumen. */
+function endRoute(){
+  const r=state.ride; closeLeg(); state.mode='summary'; $('hudState').textContent='Completada';
+  const runs=r.legs.filter(l=>l.type==='pista'), ups=r.legs.filter(l=>l.type==='remonte');
+  const sum=(a,k)=>a.reduce((t,l)=>t+l[k],0), single=r.legs.length===1&&runs.length===1;
+  const p=byId(state.selected), last=riderPos();
+  const alt=r.lift?groundAlt(last.x,last.z):last.alt;
+  $('btnRepeat').textContent=single?'↻ Repetir bajada':'↻ Empezar de nuevo';
+  $('sumTitle').textContent=single?'¡Bajada completada!':'¡Recorrido completado!';
+  $('sumName').textContent=single?`${p.name} · ${DIFF[p.diff].label.toLowerCase()} · ${p.sector}`
+    :`${runs.length} ${runs.length===1?'pista':'pistas'} · ${ups.length} ${ups.length===1?'remonte':'remontes'}`;
   $('sumMetrics').innerHTML =
-    metric('Distancia total',fmt(r.s)+' m') + metric('Desnivel bajado',fmt(p.top-sample(p,r.s).alt)+' m') +
-    metric('Altitud final',fmt(sample(p,r.s).alt)+' m') + metric('Tiempo de bajada',fmtTime(r.t)) +
-    metric('Velocidad máx.',Math.round(r.vmax*3.6)+' km/h') + metric('Tiempo en pantalla',fmtTime(r.wall));
-  $('summary').classList.remove('hidden'); $('hud').classList.add('hidden');
+    metric(single?'Distancia total':'Distancia esquiada',fmt(sum(runs,'dist'))+' m') + metric('Desnivel bajado',fmt(sum(runs,'drop'))+' m') +
+    metric('Altitud final',fmt(alt)+' m') + metric(single?'Tiempo de bajada':'Tiempo total',fmtTime(r.t)) +
+    metric('Velocidad máx.',Math.round(r.vmax*3.6)+' km/h') + metric('Tiempo en pantalla',fmtTime(r.wall)) +
+    (ups.length?metric('Subido en remontes',fmt(sum(ups,'rise'))+' m'):'');
+  $('sumRoute').innerHTML=single?'':r.legs.map(l=>`<li>${l.type==='remonte'?'🚡 ':''}${esc(l.name)} · ${fmt(l.dist)} m · ${fmtTime(l.time)}</li>`).join('');
+  $('summary').classList.remove('hidden'); ['hud','routeDlg','choice'].forEach(i=>$(i).classList.add('hidden'));
   $('btnRepeat').focus();
 }
 /* Salir de la bajada y volver a explorar (o al menú). */
 function leaveRide(){
   const prev=state.selected;
-  state.mode='explore'; syncControls(); clearRideProps();
+  state.mode='explore'; state.ride.lift=null; syncControls(); clearRideProps(); hideChoice();
   camera.up.set(0,1,0); camera.fov=50; camera.updateProjectionMatrix();
   controls.target.copy(camState.look);
-  ['hud','summary'].forEach(i=>$(i).classList.add('hidden'));
+  ['hud','summary','routeDlg'].forEach(i=>$(i).classList.add('hidden'));
   $('side').classList.remove('hidden'); paintPistes(); return prev;
 }
 function goMenu(){
-  if(state.mode==='ride'||state.mode==='summary') leaveRide();
+  if(riding()) leaveRide();
   state.diffs=new Set(Object.keys(DIFF)); state.sector=''; $('sectorSel').value=''; state.query=''; $('search').value='';
   [...$('diffChips').children].forEach(b=>b.setAttribute('aria-pressed','true'));
   state.mode='menu'; if(state.view==='2d') setView('3d'); syncControls(); deselect(); setSideCollapsed(false);
@@ -1603,8 +1897,11 @@ $('toggleSide').onclick=()=>setSideCollapsed(!$('side').classList.contains('coll
 $('btnPause').onclick=()=>setPaused(!state.ride.paused);
 SPEEDS.forEach(k=>$(`btn${k}x`).onclick=()=>setMult(k));
 $('btnCam').onclick=()=>{ state.ride.cam=state.ride.cam==='casco'?'dron':'casco'; $('btnCam').textContent='Cámara: '+state.ride.cam; };
-$('btnExit').onclick=()=>selectPiste(leaveRide());
-$('btnRepeat').onclick=startRide;
+// Con varios tramos, salir muestra antes el resumen del recorrido.
+$('btnExit').onclick=()=>{ if(state.ride.legs.length) endRoute(); else selectPiste(leaveRide()); };
+$('btnFinish').onclick=endRoute;
+$('btnAsk').onclick=e=>{ const r=state.ride; r.ask=!r.ask; e.currentTarget.classList.toggle('on',r.ask); e.currentTarget.setAttribute('aria-pressed',r.ask); e.currentTarget.blur(); };
+$('btnRepeat').onclick=()=>{ const id=state.ride.start; clearRideProps(); state.selected=id; startRide(); };
 $('btnChange').onclick=()=>{ leaveRide(); deselect(); setSideCollapsed(false); overview(); };
 $('btnMenu').onclick=goMenu;
 controls.addEventListener('start',()=>state.tween=null);
@@ -1621,7 +1918,11 @@ addEventListener('keydown',e=>{
   if(e.code==='Space'){ e.preventDefault(); if(!e.repeat) setPaused(!state.ride.paused); document.activeElement?.blur(); }
   else if(['1','2','5'].includes(e.key)) setMult(+e.key); else if(e.key==='0') setMult(10);
   else if(e.key==='Escape') $('btnExit').click();
+  else if(e.key==='ArrowUp'){ e.preventDefault(); if(shownChoice) choose(null); }
+  else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ e.preventDefault();
+    const side=e.key==='ArrowRight'?1:-1, b=shownChoice&&[...$('choiceOpts').children].find(b=>b.j?.side===side&&b.j!==state.ride.pending); if(b) choose(b.j); }
 });
+addEventListener('keydown',e=>{ if(state.mode==='choose' && e.key==='Escape') endRoute(); });
 addEventListener('keyup',e=>{ if(state.mode==='ride'&&e.code==='Space') e.preventDefault(); });
 
 /* Clic sobre una pista en 3D (distinguiendo clic de arrastre). */
@@ -1635,9 +1936,12 @@ renderer.domElement.addEventListener('pointerup',e=>{
 });
 addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;
-  if(state.mode==='ride'||state.mode==='summary') camera.fov=camera.aspect<1?80:68;
+  if(riding()) camera.fov=camera.aspect<1?80:68;
   camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); fit2d();
-  if(state.mode==='ride'){ const p=byId(state.selected); fitMini(p); drawMini(p,state.ride.s); }
+  if(state.mode==='ride'){
+    if(state.ride.lift){ fitMini({xz:state.ride.lift.l.pts}); updateLiftHud(); }
+    else { const p=byId(state.selected); fitMini(p); drawMini(p,state.ride.s); }
+  }
 });
 
 const clock=new THREE.Clock();
@@ -1645,7 +1949,7 @@ function frame(){
   const dt=Math.min(clock.getDelta(),.1);
   if(state.mode==='ride'){ stepRide(dt); updateRideCamera(byId(state.selected),dt); }
   else if(is2d()){ step2d(dt); applyViewOffset(); }
-  else if(state.mode!=='summary'){
+  else if(!riding()){
     const tw=state.tween;
     if(tw){
       tw.t=Math.min(1,tw.t+dt/tw.dur); const k=smooth(tw.t);
@@ -1670,7 +1974,7 @@ overview(.01); camera.position.copy(state.tween.p1); controls.target.copy(state.
 $('loading').classList.add('hidden'); $('menu').classList.remove('hidden');
 window.__snReady=true;
 /* Ganchos para pruebas desde la consola. */
-window.__sn={state,guide:()=>guide,world:()=>world,PISTES,POIS,sample,groundAlt,stepRide,loadReal,setView,setLight,camera2d,treeCount:()=>trees?.count};
+window.__sn={state,findJunctions,optionsFrom,liftRoutes,takeOption,guide:()=>guide,world:()=>world,PISTES,POIS,sample,groundAlt,stepRide,loadReal,setView,setLight,camera2d,treeCount:()=>trees?.count};
 renderer.setAnimationLoop(frame);
 </script>
 </body>
