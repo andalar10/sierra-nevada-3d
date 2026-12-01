@@ -1,5 +1,11 @@
 # Historial de funcionalidades
 
+## Datos reales incluidos (2026-12-01)
+- La app arranca con el relieve y las pistas reales de Sierra Nevada, sin descargar nada.
+- Los datos descargados o importados por el usuario tienen prioridad; el modelo esquemático sigue disponible.
+- Sin recorridos duplicados cuando una pista aparece entera y además por fragmentos.
+- El punto de la Laguna de las Yeguas muestra su nombre real cuando es el collado.
+
 ## Fase 3 — Entorno visual y mapa 2D/3D (2026-12-01)
 - Pinos por debajo del límite del bosque, fuera de pistas y remontes (decorativos), con botón para ocultarlos.
 - Tres ambientes de luz (mañana, mediodía, atardecer) con cielo, sol y sombras del relieve.
@@ -14,7 +20,7 @@
 - Carga de relieve real (Terrain Tiles) y pistas, remontes y topónimos de OpenStreetMap desde el navegador.
 - Caché en el navegador, exportación e importación del paquete de datos (.json / .geojson) y vuelta al modelo esquemático.
 - Buscador de pistas, remontes visibles/ocultables y atribución de las fuentes.
-- Pendiente: validar con datos reales (solo probado con servidores simulados).
+- Validado con datos reales el 2026-12-01.
 
 ## Fase 1 — Visor 3D y bajada en primera persona (2026-12-01)
 - Terreno 3D con pistas coloreadas por dificultad y puntos de referencia.

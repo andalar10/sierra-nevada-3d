@@ -5,7 +5,7 @@ buildTrack, sample, buildHeights, groundAlt, buildTerrainMesh, buildPisteMeshes,
 buildPanel, applyFilters, selectPiste, startRide, stepRide, setMult, setPaused, updateHud,
 drawMini, finishRide, leaveRide, goMenu, loadSchema, loadReal, downloadHeights, downloadOSM,
 normalizeOSM, trackFromPath, restoreData, buildTrees, lightTrees, setLight, bakeTerrainLight,
-buildArch, setView, fit2d, frame2d, overview2d
+buildArch, covered, setView, fit2d, frame2d, overview2d
 
 ## Prueba manual
 - [ ] El menú carga sin errores en consola.
@@ -16,3 +16,4 @@ buildArch, setView, fit2d, frame2d, overview2d
 - [ ] "Datos del mapa": descargar, importar, guardar paquete y modelo esquemático.
 - [ ] Cambiar la luz y ocultar/mostrar árboles.
 - [ ] Mapa 2D: desplazar, ampliar, elegir pista (lista y clic), bajar y volver al mapa.
+- [ ] La app arranca con datos reales; El Águila ronda 6,2 km y 1.152 m de desnivel.
