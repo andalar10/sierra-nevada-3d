@@ -117,6 +117,10 @@
   #sumRoute{text-align:left;font-size:12px;margin:0 0 16px;padding-left:20px;max-height:28vh;overflow:auto}
   #btnAsk.on,#btnSound.on{background:var(--accent);color:#04121f}
 
+  #vignette{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;transition:opacity .3s;
+    background:radial-gradient(ellipse at 50% 55%,transparent 52%,rgba(10,22,40,.34) 100%)}
+  body:not(.riding) #vignette{display:none}
+
   /* ---------- Calidad y planificador ---------- */
   #qualitySel{grid-column:1/-1}
   #btnPlan{width:100%;margin:0 0 10px;font-weight:700}
@@ -195,6 +199,7 @@
 
 <div id="mapInfo" class="panel hidden"><b>▲ N</b><div id="scaleBar"></div><span id="scaleTxt"></span></div>
 
+<div id="vignette" aria-hidden="true"></div>
 <!-- HUD de bajada -->
 <div id="hud" class="hidden">
   <div id="hudTitle" class="panel"><span class="dot" id="hudDot"></span><div><b id="hudName"></b><small id="hudState"></small></div></div>
@@ -1125,7 +1130,9 @@ const dot=document.createElement('canvas'); dot.width=dot.height=32;
 { const c=dot.getContext('2d'), g=c.createRadialGradient(16,16,2,16,16,15); g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(1,'rgba(235,245,255,0)'); c.fillStyle=g; c.fillRect(0,0,32,32); }
 const flakes=new THREE.Points(flakeGeo,new THREE.PointsMaterial({size:.04,map:new THREE.CanvasTexture(dot),transparent:true,depthWrite:false}));
 flakes.frustumCulled=false; fx.add(flakes);
-const feel={phase:0, lean:0, carve:0, next:0};
+const feel={phase:0, lean:0, carve:0, next:0, comp:0, chat:0};
+let lastVig=-1;
+function setVignette(v){ v=Math.round(v*50)/50; if(v===lastVig) return; lastVig=v; $('vignette').style.opacity=v; }
 const skiing = () => state.mode==='ride' && !state.ride.lift && state.ride.cam==='casco';
 function updateSkis(dt){
   const r=state.ride, moving=!r.paused, speed=clamp(r.v/16,0,1);
@@ -1133,17 +1140,22 @@ function updateSkis(dt){
   const lean=reduceMotion?0:clamp(Math.sin(feel.phase)*.55*speed - camState.roll*3.2, -1, 1);
   feel.carve=moving?Math.abs(lean-feel.lean)/Math.max(dt,.016):0; feel.lean=lean;
   const aspect=innerWidth/innerHeight, half=Math.min(.66, aspect*.54);
-  skis.forEach(g=>{ const k=g.userData.side;
-    g.position.set(k*.15+lean*.09, -.5, -1.12); g.rotation.set(0, -lean*.3+k*.012, -lean*.32);
+  const p=byId(state.selected), sl=p?sample(p,r.s).sin:0, t=r.wall;
+  const buzz=moving&&!reduceMotion ? clamp(r.v/20,0,1) : 0;
+  feel.chat=lerp(feel.chat, (Math.sin(t*43)+Math.sin(t*71+2)*.6)*buzz, Math.min(1,dt*30));
+  skis.forEach(g=>{ const k=g.userData.side, jit=Math.sin(t*53+k*2.1)*buzz;
+    // Más cerca de la cámara y más bajos: se ven pisando la nieve, no suspendidos.
+    g.position.set(k*(.14+Math.abs(lean)*.02)+lean*.1, -.56+feel.chat*.004+(k*lean>0?.012*Math.abs(lean):0), -1.0);
+    g.rotation.set(-sl*.35+jit*.012+feel.chat*.004, -lean*.34+k*.012, -lean*.36+jit*.01);
   });
   poles.forEach(g=>{ const k=g.userData.side, bob=reduceMotion?0:Math.sin(feel.phase+k*1.4)*.025*speed;
     g.position.set(k*half+lean*.04, -.39+bob-Math.max(k*lean,0)*.05, -1.02); g.rotation.set(-bob*2, 0, -lean*.12);
   });
   // Nieve que levantan los cantos al girar.
-  if(moving && !reduceMotion) for(let n=Math.floor(Math.abs(lean)*speed*9+speed*1.5);n>0;n--){
+  if(moving && !reduceMotion) for(let n=Math.floor(Math.abs(lean)*speed*9+speed*3.2);n>0;n--){
     const i=feel.next=(feel.next+1)%FLAKES, out=Math.sign(lean)||(n%2?1:-1), rnd=()=>Math.random();
-    flakePos.set([out*(.17+rnd()*.07)+lean*.09, -.5, -.75-rnd()*.5], i*3);
-    flakeVel.set([out*(.3+rnd()*.9), .25+rnd()*.7*Math.abs(lean), .2+rnd()*.7], i*3); flakeLife[i]=.35+rnd()*.35;
+    flakePos.set([out*(.17+rnd()*.07)+lean*.09, -.56, -.6-rnd()*.5], i*3);
+    flakeVel.set([out*(.3+rnd()*.9), .25+rnd()*.7*Math.abs(lean), .6+rnd()*(.8+speed*1.6)], i*3); flakeLife[i]=.35+rnd()*.35;
   }
   if(moving) for(let i=0;i<FLAKES;i++){
     if(flakeLife[i]<=0) continue;
@@ -1159,6 +1171,28 @@ function renderSkis(){
   // Se sube la imagen para que los esquís asomen por encima de los mandos.
   fxCam.setViewOffset(w,h,0,($('bottomHud').offsetHeight||0)*.75,w,h);
   renderer.autoClear=false; renderer.clearDepth(); renderer.render(fx,fxCam); renderer.autoClear=true;
+}
+
+/* Huellas de los esquís: dos líneas detrás de quien baja. Se ven con la cámara de dron. */
+const TRAIL=70; let trail=null;
+function updateTrail(p){
+  const show=state.mode==='ride' && !state.ride.lift && state.ride.cam==='dron';
+  if(!show){ if(trail) trail.visible=false; return; }
+  if(!trail){
+    trail=new THREE.Group();
+    [0,1].forEach(()=>{ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(TRAIL*3),3));
+      const l=new THREE.Line(g,new THREE.LineBasicMaterial({color:0x7f9fc4,transparent:true,opacity:.8})); l.frustumCulled=false; trail.add(l); });
+    scene.add(trail);
+  }
+  trail.visible=true; const r=state.ride, from=Math.max(r.from,r.s-110);
+  trail.children.forEach((l,k)=>{
+    const pos=l.geometry.attributes.position;
+    for(let i=0;i<TRAIL;i++){
+      const s=lerp(r.s,from,i/(TRAIL-1)), c=sample(p,s), d=sample(p,s+2), nx=-(d.z-c.z), nz=d.x-c.x, n=Math.hypot(nx,nz)||1, off=(k?1:-1)*.9;
+      const x=c.x+nx/n*off, z=c.z+nz/n*off, v=toV(x,groundAlt(x,z),z); pos.setXYZ(i,v.x,v.y+.006,v.z);
+    }
+    pos.needsUpdate=true; l.geometry.setDrawRange(0,r.s-from<2?0:TRAIL);
+  });
 }
 
 /* ---------- Sonido (viento y esquís), generado en el navegador ---------- */
@@ -1421,14 +1455,14 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function cameraGoal(p, s){
   const high = state.ride.cam==='dron';
-  const back = high?85:18, ahead = high?90:110;
+  const back = high?85:12, ahead = high?90:100;
   const at = d => {            // permite prolongar la pista antes de la salida y tras la meta
     if(d>=0 && d<=p.length) return sample(p,d);
     const e=d<0?0:p.length, a=sample(p,e), b=sample(p,e+(d<0?8:-8));
     const k=Math.abs(d-e)/8; return {x:a.x+(a.x-b.x)*k, z:a.z+(a.z-b.z)*k};
   };
   const e=at(s-back), l=at(s+ahead);
-  const eye=toV(e.x,groundAlt(e.x,e.z),e.z); eye.y += high?.62:.17;
+  const eye=toV(e.x,groundAlt(e.x,e.z),e.z); eye.y += high?.62:.052;   // a la altura de un casco, no de un dron
   const look=toV(l.x,groundAlt(l.x,l.z),l.z); look.y += .04;
   // Inclinación lateral según el giro que viene.
   const h = d => { const a=at(d), b=at(d+25); return Math.atan2(b.z-a.z,b.x-a.x); };
@@ -1444,6 +1478,7 @@ function startRide(){
   setPaused(false); setMult(state.ride.mult); updateHud(p); updateRideCamera(p,1);
 }
 function beginRide(){
+  document.body.classList.add('riding'); feel.comp=0;
   state.mode='ride'; state.tween=null; state.tween2=null; syncControls();
   Object.assign(state.ride,{s:0,t:0,wall:0,v:0,vmax:0,paused:false,segment:-1,lift:null,from:0,legT:0,legs:[],goalAt:null});
   ['side','card','menu','summary','routeDlg','planBar','planDlg'].forEach(i=>$(i).classList.add('hidden'));
@@ -1516,10 +1551,24 @@ function updateRideCamera(p,dt){
   const g=cameraGoal(p,state.ride.s), m=state.ride.mult, k=1-Math.exp(-dt*7*Math.min(m,4));
   camState.pos.lerp(g.eye,k); camState.look.lerp(g.look,k); camState.roll=lerp(camState.roll,g.roll*Math.min(1,2/m),Math.min(1,k*.6));
   const ground=toY(groundAlt(camState.pos.x/SC, camState.pos.z/SC));
-  camState.pos.y=Math.max(camState.pos.y, ground+.1);
+  const low=state.ride.cam==='casco';
+  camState.pos.y=Math.max(camState.pos.y, ground+(low?.038:.1));
   camera.position.copy(camState.pos);
-  if(!state.ride.paused && !reduceMotion) camera.position.y += Math.sin(state.ride.wall*9)*.0025;
-  camera.up.set(0,1,0); camera.lookAt(camState.look); camera.rotateZ(camState.roll);
+  let pitch=0;
+  if(!state.ride.paused && !reduceMotion){
+    // Vibración de la nieve (crece con la velocidad) y compresión al cambiar la pendiente.
+    const sp=clamp(state.ride.v/20,0,1), t=state.ride.wall, rough=low?1:.25;
+    const chatter=(Math.sin(t*37)*.55+Math.sin(t*61+1.3)*.3+Math.sin(t*23+.4)*.4)*sp*rough;
+    const dSlope=(sample(p,state.ride.s+14).sin-sample(p,state.ride.s).sin);
+    feel.comp=lerp(feel.comp,clamp(-dSlope*2.2,-1,1),Math.min(1,dt*3));
+    camera.position.y += chatter*.0016 + feel.comp*.006*sp;
+    pitch=chatter*.0022 + feel.comp*.012*sp;
+  }
+  // El campo de visión se abre con la velocidad.
+  const fov=(camera.aspect<1?80:68)+clamp(state.ride.v/22,0,1)*(state.ride.paused?0:7);
+  if(Math.abs(camera.fov-fov)>.05){ camera.fov=lerp(camera.fov,fov,Math.min(1,dt*2.5)); camera.updateProjectionMatrix(); }
+  camera.up.set(0,1,0); camera.lookAt(camState.look); camera.rotateX(pitch); camera.rotateZ(camState.roll);
+  setVignette(clamp((state.ride.v-9)/28,0,1)*(state.ride.paused?0:1));
 }
 
 /* =====================================================================
@@ -1931,7 +1980,7 @@ function endRoute(arrived){
 /* Salir de la bajada y volver a explorar (o al menú). */
 function leaveRide(){
   const prev=state.selected;
-  state.mode='explore'; state.ride.lift=null; syncControls(); clearRideProps(); hideChoice();
+  document.body.classList.remove('riding'); lastVig=-1; state.mode='explore'; state.ride.lift=null; syncControls(); clearRideProps(); hideChoice();
   camera.up.set(0,1,0); camera.fov=50; camera.updateProjectionMatrix();
   controls.target.copy(camState.look);
   ['hud','summary','routeDlg'].forEach(i=>$(i).classList.add('hidden'));
@@ -2390,6 +2439,7 @@ function frame(){
   updateLabels(); updateRideLabels(); updateMapInfo();
   renderer.render(scene,activeCamera());
   if(skiing()){ updateSkis(dt); renderSkis(); }
+  if(state.mode==='ride') updateTrail(byId(state.selected));
   updateSound();
 }
 

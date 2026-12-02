@@ -1,5 +1,11 @@
 # Historial de funcionalidades
 
+## Sensación de esquiar (2026-12-02)
+- Cámara a la altura de un casco, mucho más cerca de la nieve, en lugar de ir como un dron.
+- Vibración de la nieve con la velocidad, compresión al cambiar la pendiente y campo de visión que se abre al ir rápido.
+- Esquís más bajos, apoyados en la nieve, con cabeceo según la pendiente, giro y vibración; más nieve levantada.
+- Viñeta suave a gran velocidad y huellas de los esquís con la cámara de dron.
+
 ## Imagen y planificador (2026-12-01)
 - Nieve con grano y destellos, roca por píxel en laderas empinadas, surcos de pisapistas y sombras de árboles, balizas, remontes y edificios.
 - Nubes y montañas lejanas alrededor del mapa (decorativas).

@@ -8,7 +8,7 @@ normalizeOSM, trackFromPath, restoreData, buildTrees, lightTrees, setLight, bake
 buildArch, covered, liftType, buildLifts, moveChairs, buildBuildings, findCrossings, buildGuides,
 updateOrient, updateRideLabels, buildRefs, enterTrack, findJunctions, optionsFrom, liftRoutes, updateChoice, takeOption,
 enterLift, stepLift, updateLiftCamera, finishRide, endRoute, noiseTexture, buildBackdrop, groomed, setQuality, placeSun,
-updateSkis, toggleSound, planRoute, buildPlan, drawPlan, startPlan, armPlan, setView, fit2d, frame2d, overview2d
+updateSkis, setVignette, updateTrail, toggleSound, planRoute, buildPlan, drawPlan, startPlan, armPlan, setView, fit2d, frame2d, overview2d
 
 ## Prueba manual
 - [ ] El menú carga sin errores en consola.
@@ -24,3 +24,4 @@ updateSkis, toggleSound, planRoute, buildPlan, drawPlan, startPlan, armPlan, set
 - [ ] En un cruce se puede cambiar de pista; al final se puede coger un remonte, llegar arriba y seguir; el resumen lista los tramos.
 - [ ] Calidad alta y ligera cambian sin errores; en la bajada se ven los esquís; el sonido se activa y desactiva.
 - [ ] El planificador encuentra una ruta, la dibuja en el mapa y la recorre hasta el destino; respeta la dificultad máxima.
+- [ ] En la bajada en primera persona la cámara va baja, los esquís pisan la nieve y a gran velocidad hay vibración y viñeta; con la cámara de dron se ven las huellas.
