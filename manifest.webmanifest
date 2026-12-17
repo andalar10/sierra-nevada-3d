@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Sierra Nevada 3D · Visor de pistas",
+  "short_name": "Sierra 3D",
+  "description": "Pistas de Sierra Nevada en 3D con bajada en primera persona.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#07111f",
+  "theme_color": "#07111f",
+  "categories": ["sports", "travel"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

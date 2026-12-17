@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sierra Nevada 3D · Visor de pistas</title>
-<link rel="icon" href="data:,">
+<meta name="description" content="Pistas de Sierra Nevada en 3D con bajada en primera persona.">
+<meta name="theme-color" content="#07111f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Sierra 3D">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/favicon-48.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
   :root{
     --bg:#07111f; --panel:rgba(9,20,36,.84); --line:rgba(160,200,255,.18);
@@ -161,6 +169,12 @@
     #bottomHud{gap:7px;padding:9px}
     #choice .opts{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start} #choice .opt{flex:0 0 auto;font-size:12px;padding:7px 9px}
   }
+
+  /* ---------- App instalada: respetar muesca y barra de gestos ---------- */
+  #side,#hudTitle{margin-left:env(safe-area-inset-left);margin-top:env(safe-area-inset-top)}
+  #mini,#mapInfo{margin-right:env(safe-area-inset-right);margin-top:env(safe-area-inset-top)}
+  #side,#card,#bottomHud,#planBar{margin-bottom:env(safe-area-inset-bottom)}
+  #installHint{margin:12px 0 0;font-size:12px}
 </style>
 <script type="importmap">
 { "imports": {
@@ -262,7 +276,8 @@
   <div class="panel modal">
     <h2>Sierra <span style="color:var(--accent)">Nevada</span> 3D</h2>
     <p>Explora la montaña, elige una pista y bájala en primera persona.</p>
-    <div class="actions"><button class="primary" id="btnStart">Explorar la estación</button><button id="btnMenuData">Cargar relieve y pistas reales</button></div>
+    <div class="actions"><button class="primary" id="btnStart">Explorar la estación</button><button id="btnMenuData">Cargar relieve y pistas reales</button><button id="btnInstall" class="hidden">📲 Instalar app</button></div>
+    <p id="installHint" class="hidden">Para instalarla en iPhone o iPad: botón Compartir → «Añadir a pantalla de inicio».</p>
     <p id="menuMode" style="margin:14px 0 0;font-size:12px"></p>
   </div>
 </div>
@@ -2451,6 +2466,20 @@ window.__snReady=true;
 /* Ganchos para pruebas desde la consola. */
 window.__sn={state,planRoute,startPlan,junctionsOf,findJunctions,optionsFrom,liftRoutes,takeOption,guide:()=>guide,world:()=>world,PISTES,POIS,sample,groundAlt,stepRide,loadReal,setView,setLight,camera2d,treeCount:()=>trees?.count};
 renderer.setAnimationLoop(frame);
+</script>
+<script>
+  // PWA: uso sin cobertura e instalación.
+  if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  (() => {
+    const btn = document.getElementById('btnInstall'), hint = document.getElementById('installHint');
+    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios && !installed) hint.classList.remove('hidden');
+    let prompt = null;
+    addEventListener('beforeinstallprompt', e => { e.preventDefault(); prompt = e; btn.classList.remove('hidden'); });
+    btn.addEventListener('click', async () => { if (!prompt) return; const p = prompt; prompt = null; btn.classList.add('hidden'); await p.prompt(); });
+    addEventListener('appinstalled', () => { btn.classList.add('hidden'); hint.classList.add('hidden'); });
+  })();
 </script>
 </body>
 </html>

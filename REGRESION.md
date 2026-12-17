@@ -11,6 +11,8 @@ enterLift, stepLift, updateLiftCamera, finishRide, endRoute, noiseTexture, build
 updateSkis, setVignette, updateTrail, toggleSound, planRoute, buildPlan, drawPlan, startPlan, armPlan, setView, fit2d, frame2d, overview2d
 
 ## Prueba manual
+- [ ] La app se puede instalar; tras abrirla una vez, carga también en modo avión.
+- [ ] Después de publicar un cambio, al abrirla con conexión aparece la versión nueva.
 - [ ] El menú carga sin errores en consola.
 - [ ] Filtros, buscador, puntos de referencia, etiquetas y remontes responden.
 - [ ] Elegir pista muestra la ficha; "Bajar pista" inicia la bajada.

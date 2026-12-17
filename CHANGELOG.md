@@ -1,5 +1,11 @@
 # Historial de funcionalidades
 
+## App instalable (2026-12-17)
+- Se puede instalar en el móvil o el ordenador como una app, con icono propio y a pantalla completa (PWA).
+- Funciona sin cobertura después de abrirla una vez con conexión.
+- Botón «Instalar app» en el menú principal; en iPhone y iPad se muestran las instrucciones.
+- Las versiones nuevas siguen llegando solas al abrirla con conexión.
+
 ## Sensación de esquiar (2026-12-02)
 - Cámara a la altura de un casco, mucho más cerca de la nieve, en lugar de ir como un dron.
 - Vibración de la nieve con la velocidad, compresión al cambiar la pendiente y campo de visión que se abre al ir rápido.
