@@ -8,7 +8,8 @@ normalizeOSM, trackFromPath, restoreData, buildTrees, lightTrees, setLight, bake
 buildArch, covered, liftType, buildLifts, moveChairs, buildBuildings, findCrossings, buildGuides,
 updateOrient, updateRideLabels, buildRefs, enterTrack, findJunctions, optionsFrom, liftRoutes, updateChoice, takeOption,
 enterLift, stepLift, updateLiftCamera, finishRide, endRoute, noiseTexture, buildBackdrop, groomed, setQuality, placeSun,
-updateSkis, setVignette, updateTrail, toggleSound, planRoute, buildPlan, drawPlan, startPlan, armPlan, setView, fit2d, frame2d, overview2d
+updateSkis, setVignette, updateTrail, toggleSound, planRoute, buildPlan, drawPlan, startPlan, armPlan, setView, fit2d, frame2d, overview2d,
+ico, conIcono, syncDialogs, moveFocus, avisoCarga, falloCarga
 
 ## Prueba manual
 - [ ] La app se puede instalar; tras abrirla una vez, carga también en modo avión.
@@ -27,3 +28,6 @@ updateSkis, setVignette, updateTrail, toggleSound, planRoute, buildPlan, drawPla
 - [ ] Calidad alta y ligera cambian sin errores; en la bajada se ven los esquís; el sonido se activa y desactiva.
 - [ ] El planificador encuentra una ruta, la dibuja en el mapa y la recorre hasta el destino; respeta la dificultad máxima.
 - [ ] En la bajada en primera persona la cámara va baja, los esquís pisan la nieve y a gran velocidad hay vibración y viñeta; con la cámara de dron se ven las huellas.
+- [ ] A 390×844, 844×390, 820×1180, 1440×900 y 1920×1080: sin desplazamiento horizontal y, en la bajada, sin paneles que se tapen (también con un cruce a la vista).
+- [ ] Solo con flechas, Intro y Escape: menú, ajustes, filtros, lista, ficha, bajada, controles, planificador y resumen. Cada diálogo recibe el foco y lo devuelve al cerrarse.
+- [ ] Sin conexión y sin caché aparece «Reintentar». Importar un archivo que no es válido mantiene el mapa.

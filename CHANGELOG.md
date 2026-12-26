@@ -1,5 +1,15 @@
 # Historial de funcionalidades
 
+## Diseño para móvil, tableta, ordenador y tele (2026-12-26)
+- Aspecto nuevo de mapa de pistas: colores lisos, iconos propios en lugar de emojis y una sola escala de letra, espacios y botones.
+- El panel empieza por planificar, buscar y la lista de pistas. La luz, la calidad, los árboles, las etiquetas, los lugares y los datos están en «Ajustes», en el botón junto a «Mapa 2D».
+- Todos los botones miden al menos 44 px. En el móvil en horizontal los paneles de la bajada son más bajos y ya no se tapan.
+- En la tele, letra más grande y márgenes del 5 %.
+- Se puede usar entera con teclado o mando: flechas para moverse, Intro para elegir y Escape para cerrar. En la bajada, la flecha abajo entra en los controles.
+- Las etiquetas del mapa ya no se tapan entre sí.
+- Si la montaña no carga o el dispositivo cierra los gráficos 3D, aparece «Reintentar».
+- Un archivo de datos con una dificultad desconocida se muestra como pista sin dificultad; si no se puede dibujar, se mantiene el mapa anterior.
+
 ## App instalable (2026-12-17)
 - Se puede instalar en el móvil o el ordenador como una app, con icono propio y a pantalla completa (PWA).
 - Funciona sin cobertura después de abrirla una vez con conexión.

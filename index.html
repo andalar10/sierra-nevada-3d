@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sierra Nevada 3D · Visor de pistas</title>
 <meta name="description" content="Pistas de Sierra Nevada en 3D con bajada en primera persona.">
-<meta name="theme-color" content="#07111f">
+<meta name="theme-color" content="#0c1c30">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -14,167 +14,187 @@
 <link rel="icon" type="image/png" href="icons/favicon-48.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>
+  /* ---------- Tokens: color, letra, espacio y tamaño de los controles ---------- */
   :root{
-    --bg:#07111f; --panel:rgba(9,20,36,.84); --line:rgba(160,200,255,.18);
-    --txt:#eef5ff; --muted:#9fb3cc; --accent:#35c3ff;
-    --verde:#27c46b; --azul:#2f86ff; --roja:#f0473e; --negra:#15161a; --sin:#a7adb8;
+    color-scheme:dark;
+    --bg:#0c1c30; --panel:#0e2137; --hueco:#0a1829; --boton:#1b3350; --boton-h:#274565; --line:#375170;
+    --txt:#fff; --muted:#bccbdc; --accent:#ffd02e; --accent-txt:#14202e;
+    --verde:#27c46b; --azul:#3f8fff; --roja:#f0473e; --negra:#15161a; --sin:#a7adb8;
+    --f-s:.8125rem; --f-m:.875rem; --f-l:1rem; --f-t:clamp(1.125rem,1rem + .5vw,1.375rem); --f-d:clamp(1.5rem,1.2rem + 1vw,2rem);
+    --e1:.375rem; --e2:.625rem; --e3:1rem; --radio:.5rem; --toque:2.75rem;
+    --mx:12px; --my:12px; --lado:20.5rem;
+  }
+  html{font-size:16px}
+  /* Tele y pantallas muy grandes: letra para verla de lejos y margen de seguridad del 5 %. */
+  @media (min-width:1800px) and (min-height:900px){
+    html{font-size:clamp(20px,1.15vw,44px)}
+    :root{--mx:5vw; --my:5vh}
   }
   *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
-    font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt)}
+  body{font:var(--f-l)/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
   canvas.gl{position:fixed;inset:0;display:block;touch-action:none}
   .hidden{display:none!important}
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;
-    backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 12px 40px rgba(0,0,0,.35)}
-  button{font:inherit;color:var(--txt);background:rgba(255,255,255,.07);border:1px solid var(--line);
-    border-radius:10px;padding:9px 14px;cursor:pointer}
-  button:hover{background:rgba(255,255,255,.15)}
-  button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  button.primary{background:linear-gradient(135deg,#1597ff,#35d0ff);border:0;color:#03121f;font-weight:700}
-  button.on{background:var(--accent);color:#03121f;border-color:var(--accent);font-weight:700}
-  h1{font-size:17px;letter-spacing:.02em} h1 span{color:var(--accent)}
-  h3{font-size:11px;text-transform:uppercase;letter-spacing:.12em;color:var(--muted);margin:14px 0 8px}
-  .dot{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;border:1px solid rgba(255,255,255,.6)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radio)}
+  .ico{width:1.25em;height:1.25em;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-.25em}
+  button,select,input{font:inherit;color:var(--txt);min-height:var(--toque);border:1px solid var(--line);border-radius:var(--radio)}
+  button{display:inline-flex;align-items:center;justify-content:center;gap:.5em;background:var(--boton);padding:.4rem .9rem;cursor:pointer}
+  button:hover{background:var(--boton-h)}
+  :focus-visible{outline:.2rem solid var(--accent);outline-offset:.15rem}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-txt);font-weight:700}
+  button.primary:hover{background:#ffdd66}
+  button.primary:focus-visible{outline-color:#fff}
+  button.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent);font-weight:700}
+  button:disabled{opacity:.45;cursor:default}
+  h1{font-size:var(--f-t);line-height:1.15} h2{line-height:1.2}
+  h3{font-size:var(--f-l);margin:var(--e3) 0 var(--e1)}
+  .dot{display:inline-block;width:.8rem;height:.8rem;border-radius:50%;flex:none;border:1px solid rgba(255,255,255,.75)}
   .verde{background:var(--verde)} .azul{background:var(--azul)} .roja{background:var(--roja)} .negra{background:var(--negra)} .sin{background:var(--sin)}
 
   /* ---------- Panel lateral ---------- */
-  #side{position:fixed;top:12px;left:12px;bottom:12px;width:310px;display:flex;flex-direction:column;padding:16px;z-index:5}
-  #sideHead{display:flex;justify-content:space-between;align-items:center;gap:8px}
-  #sideBody{overflow:auto;min-height:0}
-  #toggleSide{display:none;padding:5px 10px}
-  .chips{display:flex;flex-wrap:wrap;gap:6px}
-  .chip{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:99px;font-size:12px}
-  .chip[aria-pressed="false"]{opacity:.4}
-  input[type=search]{width:100%;margin-bottom:8px;padding:9px;border-radius:10px;background:#0d1d33;color:var(--txt);border:1px solid var(--line);font:inherit}
-  select{width:100%;margin-top:8px;padding:9px;border-radius:10px;background:#0d1d33;color:var(--txt);border:1px solid var(--line);font:inherit}
-  .item{display:flex;width:100%;align-items:center;gap:10px;text-align:left;margin-bottom:6px}
-  .item small{display:block;color:var(--muted);font-size:11px}
-  .item.sel{border-color:var(--accent);background:rgba(53,195,255,.18)}
-  .pois{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-  .pois button{font-size:12px;text-align:left;padding:7px 9px}
-  .pois small{display:block;color:var(--muted)}
-  .note{font-size:11px;color:var(--muted);margin-top:12px}
+  #side{position:fixed;top:var(--my);left:var(--mx);bottom:var(--my);width:var(--lado);display:flex;flex-direction:column;gap:var(--e2);padding:var(--e2);z-index:5}
+  #sideHead h1{font-size:1.125rem}
+  #sideHead{display:flex;justify-content:space-between;align-items:center;gap:var(--e1)}
+  #sideHead .tools{display:flex;gap:var(--e1)} #sideHead .tools button{padding:.4rem .6rem;font-size:var(--f-m);white-space:nowrap}
+  #btnAjustes{min-width:var(--toque)}
+  #diffChips{display:grid;grid-auto-flow:column;grid-auto-columns:1fr} #diffChips .chip{padding:.3rem .2rem;gap:.35em;font-size:var(--f-s)}
+  #sideBody{overflow:auto;min-height:0;flex:1;padding:.25rem;margin:-.25rem;overscroll-behavior:contain}
+  #toggleSide{display:none}
+  #side:not(.ajustes) #ajustes,#side.ajustes #pistas{display:none}
+  .chips{display:flex;flex-wrap:wrap;gap:var(--e1)}
+  .chip{padding:.3rem .7rem;font-size:var(--f-m)}
+  .chip[aria-pressed="false"]{background:none;color:var(--muted);border-style:dashed}
+  .chip[aria-pressed="false"] .dot{opacity:.4}
+  #btnPlan{width:100%} #search{width:100%;margin:var(--e2) 0;padding:0 .75rem;background:var(--hueco)}
+  #search::placeholder{color:var(--muted);opacity:1}
+  select{width:100%;padding:0 .6rem;background:var(--hueco)}
+  #sectorSel{margin-top:var(--e1)}
+  .item{width:100%;padding:.4rem;justify-content:flex-start;text-align:left;margin-bottom:var(--e1);line-height:1.25;background:none;border-color:transparent;border-bottom-color:var(--line);border-radius:0}
+  .item:hover{background:var(--boton)}
+  .item small{display:block;color:var(--muted);font-size:var(--f-s)}
+  .item.sel{border:1px solid var(--accent);border-radius:var(--radio);background:var(--boton)}
+  .pois{display:grid;grid-template-columns:1fr 1fr;gap:var(--e1)}
+  .pois button{display:block;font-size:var(--f-m);text-align:left;line-height:1.25}
+  .pois small{display:block;color:var(--muted);font-size:var(--f-s)}
+  #viewRow{display:grid;gap:var(--e1)}
+  .note,#attrib{font-size:var(--f-s);color:var(--muted);margin-top:var(--e2)} #attrib a{color:inherit;display:inline-block;padding:.8rem 0}
 
-  /* ---------- Ficha inferior ---------- */
-  #card{position:fixed;left:334px;right:12px;bottom:12px;max-width:820px;margin:0 auto;padding:16px;z-index:6}
-  #cardHead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
-  #cardHead h2{font-size:19px} #cardHead small{color:var(--muted);display:block}
-  #cardClose{margin-left:auto;padding:4px 11px}
-  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px}
-  .metric{background:rgba(255,255,255,.06);border-radius:10px;padding:8px 10px}
-  .metric label{display:block;font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
-  .metric b{font-size:18px;font-variant-numeric:tabular-nums}
-  #cardFoot{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-top:12px}
-  #cardSource{font-size:11px;color:var(--muted)}
-  #btnRide{font-size:16px;padding:12px 28px;white-space:nowrap}
+  /* ---------- Ficha de pista ---------- */
+  #card{position:fixed;left:calc(var(--mx) + var(--lado) + 12px);right:var(--mx);bottom:var(--my);max-width:52rem;margin:0 auto;padding:var(--e3);z-index:6}
+  #cardHead{display:flex;align-items:center;gap:var(--e2);margin-bottom:var(--e2)}
+  #cardHead h2{font-size:var(--f-t)} #cardHead small{color:var(--muted);display:block;font-size:var(--f-m)}
+  #cardClose{margin-left:auto;width:var(--toque);padding:0}
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(6.5rem,1fr));gap:var(--e2) var(--e3)}
+  .metric{border-top:1px solid var(--line);padding-top:.3rem}
+  .metric label{display:block;font-size:var(--f-s);color:var(--muted)}
+  .metric b{font-size:var(--f-t);font-variant-numeric:tabular-nums}
+  #cardFoot{display:flex;gap:var(--e3);align-items:center;justify-content:space-between;margin-top:var(--e3)}
+  #cardSource{font-size:var(--f-s);color:var(--muted)}
+  #btnRide{padding:.6rem 1.6rem;white-space:nowrap}
 
   /* ---------- Etiquetas 3D ---------- */
   #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2}
-  .lbl{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;white-space:nowrap;font-size:11px;
-    padding:4px 8px;border-radius:99px;background:rgba(6,15,28,.82);border:1px solid var(--line);display:flex;gap:6px;align-items:center}
-  .lbl.poi{background:rgba(255,255,255,.93);color:#0a1a2e;border-radius:8px;font-weight:600}
-  .lbl.poi:hover{background:#fff}
+  .lbl{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;white-space:nowrap;font-size:var(--f-s);line-height:1.2;min-height:0;
+    padding:.3rem .55rem;border-radius:.3rem;background:var(--panel);border:1px solid var(--line);display:flex;gap:.4rem;align-items:center}
+  #labels .lbl::after{content:"";position:absolute;inset:-.55rem -.2rem}   /* zona táctil de 44 px */
+  .lbl.poi{background:#fff;color:#0e2137;border-color:#0e2137;font-weight:600}
+  .lbl.poi:hover{background:#e6edf5}
 
   /* ---------- HUD de bajada ---------- */
-  #hudTitle{position:fixed;top:12px;left:12px;padding:10px 14px;z-index:5;display:flex;gap:10px;align-items:center}
-  #hudTitle small{color:var(--muted);display:block}
-  #mini{position:fixed;top:12px;right:12px;width:250px;padding:12px;z-index:5}
-  #miniMap{width:100%;height:150px;display:block}
-  #bar{display:flex;gap:2px;height:8px;margin:8px 0 6px;position:relative}
-  #bar i{display:block;height:100%;background:rgba(255,255,255,.18);border-radius:3px;overflow:hidden}
+  #hudTitle{position:fixed;top:var(--my);left:var(--mx);padding:.5rem .8rem;z-index:5;display:flex;gap:var(--e2);align-items:center;line-height:1.25}
+  #hudTitle small{color:var(--muted);display:block;font-size:var(--f-s)}
+  #mini{position:fixed;top:var(--my);right:var(--mx);width:16rem;padding:var(--e2);z-index:5;line-height:1.3}
+  #miniMap{width:100%;height:9.5rem;display:block}
+  #bar{display:flex;gap:2px;height:.4rem;margin:var(--e1) 0}
+  #bar i{display:block;height:100%;background:var(--line);overflow:hidden}
   #bar i b{display:block;height:100%;background:var(--accent);width:0}
-  #segName{font-weight:700} #segInfo{font-size:11px;color:var(--muted)}
-  #bottomHud{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:5;
-    width:min(860px,calc(100% - 24px));padding:12px;display:flex;flex-direction:column;gap:10px}
-  #telemetry{display:grid;grid-template-columns:repeat(5,1fr);text-align:center}
+  #segName{font-weight:700} #segInfo{font-size:var(--f-s);color:var(--muted)}
+  #orient{border-top:1px solid var(--line);margin-top:var(--e1);padding-top:var(--e1);font-size:var(--f-m)}
+  #orient b,#orient span{display:block} #orient span{color:var(--muted)} #nextCross{color:var(--accent)!important}
+  #bottomHud{position:fixed;left:50%;transform:translateX(-50%);bottom:var(--my);z-index:5;
+    width:min(56rem,calc(100% - 2*var(--mx)));padding:var(--e2);display:flex;flex-direction:column;gap:var(--e2)}
+  #telemetry{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;line-height:1.2}
   #telemetry div+div{border-left:1px solid var(--line)}
-  #telemetry label{display:block;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
-  #telemetry b{font-size:24px;font-variant-numeric:tabular-nums} #telemetry em{font-style:normal;font-size:12px;color:var(--muted);margin-left:2px}
-  #controls{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
-  #controls .short{display:none}
-
-  /* ---------- Modales ---------- */
-  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;z-index:20;background:rgba(3,10,20,.45)}
-  .modal{width:min(460px,100%);padding:26px;text-align:center;max-height:100%;overflow:auto}
-  .modal h2{font-size:26px;margin-bottom:4px} .modal p{color:var(--muted);margin-bottom:18px}
-  .modal .metrics{grid-template-columns:1fr 1fr;margin-bottom:18px;text-align:left}
-  .modal .actions{display:flex;flex-direction:column;gap:8px}
-  #loading{background:var(--bg);z-index:30;flex-direction:column;gap:8px;text-align:center}
-
-  #dataDlg{z-index:25}
-  #dataStatus{min-height:3em;font-size:13px;margin:12px 0;text-align:left;white-space:pre-line}
-  #dataDlg a{color:var(--accent)} #dataDlg .help{font-size:12px;text-align:left;margin:12px 0 0}
-  button:disabled{opacity:.4;cursor:default}
-  #attrib{font-size:10px;color:var(--muted);margin-top:8px} #attrib a{color:inherit}
-
-  /* ---------- Orientación en la bajada ---------- */
-  #orient{border-top:1px solid var(--line);margin-top:8px;padding-top:6px;font-size:12px}
-  #orient b,#orient span{display:block} #orient span{color:var(--muted)} #nextCross{color:#ffe14a!important}
+  #telemetry label{display:block;font-size:var(--f-s);color:var(--muted)}
+  #telemetry b{font-size:var(--f-d);font-variant-numeric:tabular-nums} #telemetry em{font-style:normal;font-size:var(--f-s);color:var(--muted);margin-left:2px}
+  #controls{display:flex;gap:var(--e1);justify-content:center;flex-wrap:wrap}
+  #controls button{padding:.4rem .7rem;font-size:var(--f-m)} #controls .mult,#btnSound{min-width:var(--toque)} #controls .short{display:none}
   #rideLabels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:3}
-  #rideLabels .lbl{pointer-events:none;font-size:11px}
-  #rideLabels .lift{background:rgba(255,225,74,.94);color:#1a1500;border-radius:6px;font-weight:600}
+  #rideLabels .lbl{pointer-events:none}
+  #rideLabels .lift{background:var(--accent);border-color:var(--accent-txt);color:var(--accent-txt);font-weight:600}
 
-  /* ---------- Recorridos ---------- */
-  #choice{position:fixed;left:50%;transform:translateX(-50%);z-index:6;width:max-content;max-width:calc(100% - 24px);padding:8px 10px;text-align:center}
-  #choiceTitle{display:block;font-size:11px;color:var(--muted);margin-bottom:6px}
-  .opts{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
-  .opt{display:flex;gap:8px;align-items:center;text-align:left;font-size:13px;line-height:1.25}
-  .opt small{display:block;font-size:11px;opacity:.75}
-  .opt.on{outline:3px solid #ffe14a}
-  #routeDlg .opts{flex-direction:column;margin-bottom:14px} #routeDlg .opt{padding:10px 14px}
-  #sumRoute{text-align:left;font-size:12px;margin:0 0 16px;padding-left:20px;max-height:28vh;overflow:auto}
-  #btnAsk.on,#btnSound.on{background:var(--accent);color:#04121f}
+  /* ---------- Diálogos ---------- */
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:var(--my) var(--mx);z-index:20;background:rgba(6,14,25,.6)}
+  .modal{width:min(29rem,100%);padding:clamp(1.1rem,4vw,1.6rem);max-height:100%;overflow:auto}
+  .modal h2{font-size:var(--f-d);margin-bottom:.25rem} .modal p{color:var(--muted);margin-bottom:var(--e3)}
+  .modal .metrics{grid-template-columns:1fr 1fr;margin-bottom:var(--e3)}
+  .modal .actions{display:flex;flex-direction:column;gap:var(--e2)}
+  #loading{background:var(--bg);z-index:30;flex-direction:column;gap:var(--e3);text-align:center}
+  #loadMsg{max-width:34ch;color:var(--muted)}
+  #dataDlg{z-index:25}
+  #dataStatus{min-height:3em;margin:var(--e2) 0;white-space:pre-line}
+  #dataDlg a{color:var(--accent)} #dataDlg .help{font-size:var(--f-m);margin:var(--e3) 0 0}
+  #installHint{margin:var(--e3) 0 0!important;font-size:var(--f-m)} #menuMode{margin:var(--e3) 0 0!important;font-size:var(--f-m)}
 
+  /* ---------- Recorridos y planificador ---------- */
+  #choice{position:fixed;left:50%;transform:translateX(-50%);z-index:6;width:max-content;max-width:calc(100% - 2*var(--mx));padding:var(--e2);text-align:center}
+  #choiceTitle{display:block;font-size:var(--f-m);margin-bottom:var(--e1)}
+  .opts{display:flex;gap:var(--e1);justify-content:center;flex-wrap:wrap}
+  .opt{justify-content:flex-start;text-align:left;line-height:1.25}
+  .opt small{display:block;font-size:var(--f-s);color:var(--muted);font-weight:400}
+  #routeDlg .opts{flex-direction:column;margin-bottom:var(--e3)}
+  #sumRoute,#planList{font-size:var(--f-m);margin:0 0 var(--e3);padding-left:1.5rem;max-height:30vh;overflow:auto} #sumRoute:empty,#planList:empty{display:none}
+  #planList li{margin-bottom:.25rem} #planList .dot{margin-right:.4rem}
   #vignette{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;transition:opacity .3s;
     background:radial-gradient(ellipse at 50% 55%,transparent 52%,rgba(10,22,40,.34) 100%)}
   body:not(.riding) #vignette{display:none}
+  .modal label.f{display:block;font-size:var(--f-m);color:var(--muted);margin-bottom:var(--e2)}
+  .modal label.f select{margin-top:.2rem;font-size:var(--f-l)}
+  #planStatus{margin:var(--e2) 0;min-height:1.4em}
+  #planBar{position:fixed;left:50%;transform:translateX(-50%);bottom:var(--my);z-index:7;padding:var(--e2);width:max-content;max-width:calc(100% - 2*var(--mx));text-align:center}
+  #planBar small{display:block;font-size:var(--f-m);margin-bottom:var(--e1)} #planBar div{display:flex;gap:var(--e1);justify-content:center;flex-wrap:wrap}
+  #mapInfo{position:fixed;right:var(--mx);top:var(--my);z-index:4;padding:var(--e1) var(--e2);text-align:center;font-size:var(--f-s);pointer-events:none}
+  #mapInfo b{display:block;font-size:var(--f-l)}
+  #scaleBar{height:.4rem;border:2px solid var(--txt);border-top:0;margin:var(--e1) auto .2rem;width:80px}
 
-  /* ---------- Calidad y planificador ---------- */
-  #qualitySel{grid-column:1/-1}
-  #btnPlan{width:100%;margin:0 0 10px;font-weight:700}
-  .modal label.f{display:block;text-align:left;font-size:12px;color:var(--muted);margin-bottom:8px}
-  .modal label.f select{width:100%;margin-top:3px}
-  #planStatus{font-size:13px;margin:10px 0;text-align:left;min-height:1.4em}
-  #planList{text-align:left;font-size:13px;margin:0 0 14px;padding-left:20px;max-height:30vh;overflow:auto}
-  #planList li{margin-bottom:3px} #planList .dot{display:inline-block;margin-right:5px}
-  #planBar{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:7;padding:10px 12px;width:max-content;max-width:calc(100% - 24px);text-align:center}
-  #planBar small{display:block;color:var(--muted);margin-bottom:6px} #planBar div{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
-
-  /* ---------- Vista 2D/3D ---------- */
-  #sideHead .tools{display:flex;gap:6px}
-  #btnView{padding:5px 12px;font-weight:700}
-  #viewRow{display:grid;grid-template-columns:auto 1fr;gap:6px;align-items:center}
-  #viewRow select{margin:0}
-  #mapInfo{position:fixed;right:14px;top:14px;z-index:4;padding:8px 12px;text-align:center;font-size:11px;pointer-events:none}
-  #mapInfo b{display:block;font-size:15px}
-  #scaleBar{height:6px;border:2px solid var(--txt);border-top:0;margin:6px auto 3px;width:80px}
-
-  /* ---------- Móvil ---------- */
+  /* ---------- Móvil en vertical ---------- */
   @media (max-width:760px){
-    #side{right:12px;width:auto;bottom:auto;max-height:46vh;padding:12px}
-    #side.collapsed #sideBody{display:none}
-    #toggleSide{display:block}
-    #sideHead h1{font-size:15px}
-    #mapInfo{top:auto;bottom:10px;right:10px}
-    #orient{font-size:10px} #nearInfo{display:none!important}
-    #card{left:8px;right:8px;bottom:8px;padding:12px;max-height:48vh;overflow:auto}
-    .metrics{grid-template-columns:repeat(3,1fr)} .metric b{font-size:15px}
-    .modal .metrics{grid-template-columns:1fr 1fr}
-    #cardFoot{flex-direction:column;align-items:stretch}
-    #hudTitle{max-width:calc(100% - 190px)}
-    #mini{width:158px;padding:8px} #miniMap{height:90px}
-    #telemetry b{font-size:17px} #telemetry label{font-size:9px}
-    #controls button{padding:7px 8px;font-size:12px} #controls{gap:4px}
+    #side{right:var(--mx);width:auto;bottom:auto;max-height:52vh}
+    #side.collapsed #sideBody,#side.collapsed #btnAjustes{display:none}
+    #toggleSide{display:inline-flex}
+    #sideHead h1{font-size:.9375rem}
+    #mapInfo{top:auto;bottom:var(--my)}
+    #nearInfo{display:none!important}
+    #card{left:var(--mx);max-height:50vh;overflow:auto;padding:var(--e2) var(--e3) var(--e3)}
+    .metrics{grid-template-columns:repeat(3,1fr);gap:var(--e1) var(--e2)} .metric b{font-size:1rem}
+    #cardFoot{flex-direction:column;align-items:stretch;gap:var(--e2)}
+    #hudTitle{max-width:calc(100% - 2*var(--mx) - 11.5rem)}
+    #mini{width:11rem;padding:.5rem} #miniMap{height:5.5rem} #orient{font-size:var(--f-s)}
+    #telemetry b{font-size:1.125rem}
+    #controls{display:grid;grid-template-columns:1.35fr 1.1fr 1fr 1fr 1fr} #controls button{padding:.2rem;gap:.25em;font-size:var(--f-s);min-width:0}
     #controls .long{display:none} #controls .short{display:inline}
-    #bottomHud{gap:7px;padding:9px}
-    #choice .opts{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start} #choice .opt{flex:0 0 auto;font-size:12px;padding:7px 9px}
+    #choice .opts{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start} #choice .opt{flex:0 0 auto}
   }
+  /* ---------- Móvil en horizontal: todo más bajo para que se vea la pista ---------- */
+  @media (max-height:500px) and (min-width:761px){
+    :root{--lado:18.5rem} :root{--my:8px}
+    #hudTitle{padding:.3rem .7rem}
+    #mini{width:12.5rem;padding:.45rem .6rem} #miniMap{height:4.75rem} #nearInfo{display:none!important} #segInfo{display:none} #orient{font-size:var(--f-s)}
+    #bottomHud{padding:.35rem .6rem .5rem;gap:.3rem;width:min(56rem,calc(100% - 2*var(--mx)))}
+    #telemetry label{display:inline;margin-right:.3em} #telemetry b{font-size:1rem}
+    #controls{flex-wrap:nowrap} #controls button{padding:.2rem .5rem;font-size:var(--f-s)} #controls .long{display:none} #controls .short{display:inline}
+    #pistas{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--e1)} #pistas>*{grid-column:1/-1} #btnPlan{grid-column:1;font-size:var(--f-s);padding:.2rem .4rem;line-height:1.15;order:-1;margin-bottom:var(--e1)} #search{grid-column:2;margin:0 0 var(--e1);order:-1}
+    #pistas h3{margin-top:var(--e1)}
+    #card{padding:var(--e2) var(--e3);max-height:calc(100% - 16px);overflow:auto} .metrics{grid-template-columns:repeat(5,auto);gap:var(--e2)} .metric b{font-size:.9375rem}
+    #cardHead{margin-bottom:.25rem} #cardFoot{margin-top:var(--e1)}
+    #choice{padding:.4rem .6rem} #choice .opts{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start} #choice .opt{flex:0 0 auto}
+  }
+  @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
 
   /* ---------- App instalada: respetar muesca y barra de gestos ---------- */
   #side,#hudTitle{margin-left:env(safe-area-inset-left);margin-top:env(safe-area-inset-top)}
   #mini,#mapInfo{margin-right:env(safe-area-inset-right);margin-top:env(safe-area-inset-top)}
   #side,#card,#bottomHud,#planBar{margin-bottom:env(safe-area-inset-bottom)}
-  #installHint{margin:12px 0 0;font-size:12px}
 </style>
 <script type="importmap">
 { "imports": {
@@ -184,33 +204,55 @@
 </script>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-ruta" viewBox="0 0 24 24"><circle cx="5" cy="19" r="2"/><circle cx="19" cy="5" r="2"/><path d="M7 19h8a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h8"/></symbol>
+  <symbol id="i-ajustes" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></symbol>
+  <symbol id="i-pausa" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-seguir" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></symbol>
+  <symbol id="i-camara" viewBox="0 0 24 24"><path d="M4 8h3.5L9 5.5h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.2"/></symbol>
+  <symbol id="i-cruce" viewBox="0 0 24 24"><path d="M12 21v-8M12 13 5 5M12 13l7-8M5 10V5h5M19 10V5h-5"/></symbol>
+  <symbol id="i-mudo" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5"/></symbol>
+  <symbol id="i-sonido" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4.500 4.500 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-cerrar" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-remonte" viewBox="0 0 24 24"><path d="M2 7l20-4M12 5v5M6 10h12v8a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2zM6 14.500h12M12 10v4.500"/></symbol>
+  <symbol id="i-saltar" viewBox="0 0 24 24"><path d="M5 5v14l10-7zM19 5v14"/></symbol>
+  <symbol id="i-repetir" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.500-5.800M20 3v5h-5"/></symbol>
+  <symbol id="i-instalar" viewBox="0 0 24 24"><path d="M12 3v11M7.500 10l4.500 4.500 4.500-4.500M4 20h16"/></symbol>
+</svg>
 
-<div id="loading" class="overlay"><h1>Sierra <span>Nevada</span> 3D</h1><div id="loadMsg">Cargando la montaña…</div></div>
-<div id="labels"></div>
+<div id="loading" class="overlay"><h1>Sierra Nevada 3D</h1><div id="loadMsg" role="status">Cargando la montaña…</div><button id="btnReload" class="primary hidden" onclick="location.reload()">Reintentar</button></div>
 <div id="rideLabels" class="hidden"></div>
 
 <!-- Panel de selección -->
 <aside id="side" class="panel hidden" aria-label="Pistas">
-  <div id="sideHead"><h1>Sierra <span>Nevada</span> 3D</h1><div class="tools"><button id="btnView" aria-label="Cambiar entre mapa 2D y vista 3D">Mapa 2D</button><button id="toggleSide" aria-expanded="true">Ocultar</button></div></div>
+  <div id="sideHead"><h1>Sierra Nevada 3D</h1><div class="tools"><button id="btnAjustes" aria-label="Ajustes del mapa" aria-pressed="false" title="Ajustes del mapa"><svg class="ico" aria-hidden="true"><use href="#i-ajustes"/></svg></button><button id="btnView" aria-label="Cambiar entre mapa 2D y vista 3D">Mapa 2D</button><button id="toggleSide" aria-expanded="true">Ocultar</button></div></div>
   <div id="sideBody">
-    <button id="btnPlan" class="primary">🧭 Planificar recorrido</button>
-    <h3>Entorno</h3><div id="viewRow"><button id="btnTrees" class="chip" aria-pressed="true">Árboles</button><select id="lightSel" aria-label="Iluminación"><option value="manana">Luz de mañana</option><option value="mediodia" selected>Luz de mediodía</option><option value="tarde">Luz de atardecer</option></select><select id="qualitySel" aria-label="Calidad de imagen"><option value="alta">Calidad alta</option><option value="ligera">Calidad ligera (más fluida)</option></select></div>
-    <h3>Dificultad</h3><div class="chips" id="diffChips"></div>
-    <select id="sectorSel" aria-label="Filtrar por sector"></select>
-    <h3>Pistas (<span id="count"></span>)</h3><input type="search" id="search" placeholder="Buscar pista…" aria-label="Buscar pista"><div id="list"></div>
-    <h3>Puntos de referencia</h3><div class="pois" id="poiList"></div>
-    <div class="chips" style="margin-top:12px"><button id="btnLabels" class="chip" aria-pressed="true">Etiquetas</button><button id="btnLifts" class="chip" aria-pressed="true">Remontes</button><button id="btnOverview" class="chip">Vista general</button><button id="btnData" class="chip">Datos del mapa</button></div>
-    <p class="note" id="mapNote"></p><p id="attrib"></p>
+    <div id="pistas">
+      <button id="btnPlan"><svg class="ico" aria-hidden="true"><use href="#i-ruta"/></svg>Planificar recorrido</button>
+      <input type="search" id="search" placeholder="Buscar pista" aria-label="Buscar pista">
+      <div class="chips" id="diffChips" role="group" aria-label="Dificultad"></div>
+      <select id="sectorSel" aria-label="Filtrar por sector"></select>
+      <h3><span id="count"></span> pistas</h3><div id="list"></div>
+    </div>
+    <div id="ajustes">
+      <h3>Mostrar en el mapa</h3>
+      <div class="chips"><button id="btnLabels" class="chip" aria-pressed="true">Etiquetas</button><button id="btnLifts" class="chip" aria-pressed="true">Remontes</button><button id="btnTrees" class="chip" aria-pressed="true">Árboles</button></div>
+      <h3>Luz y calidad</h3><div id="viewRow"><select id="lightSel" aria-label="Iluminación"><option value="manana">Luz de mañana</option><option value="mediodia" selected>Luz de mediodía</option><option value="tarde">Luz de atardecer</option></select><select id="qualitySel" aria-label="Calidad de imagen"><option value="alta">Calidad alta</option><option value="ligera">Calidad ligera (más fluida)</option></select></div>
+      <h3>Ir a un lugar</h3><div class="pois" id="poiList"></div>
+      <div class="chips" style="margin-top:.6rem"><button id="btnOverview" class="chip">Vista general</button><button id="btnData" class="chip">Datos del mapa</button></div>
+      <p class="note" id="mapNote"></p><p id="attrib"></p>
+    </div>
   </div>
 </aside>
 
 <!-- Ficha de pista -->
 <section id="card" class="panel hidden" aria-live="polite">
-  <div id="cardHead"><span class="dot" id="cardDot"></span><div><h2 id="cardName"></h2><small id="cardSector"></small></div><button id="cardClose" aria-label="Cerrar ficha">✕</button></div>
+  <div id="cardHead"><span class="dot" id="cardDot"></span><div><h2 id="cardName"></h2><small id="cardSector"></small></div><button id="cardClose" aria-label="Cerrar ficha"><svg class="ico" aria-hidden="true"><use href="#i-cerrar"/></svg></button></div>
   <div class="metrics" id="cardMetrics"></div>
-  <div id="cardFoot"><span id="cardSource"></span><button id="btnRide" class="primary">▶ Bajar pista</button></div>
+  <div id="cardFoot"><span id="cardSource"></span><button id="btnRide" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-seguir"/></svg>Bajar pista</button></div>
 </section>
 
+<div id="labels"></div>
 <div id="mapInfo" class="panel hidden"><b>▲ N</b><div id="scaleBar"></div><span id="scaleTxt"></span></div>
 
 <div id="vignette" aria-hidden="true"></div>
@@ -229,14 +271,14 @@
       <div><label>Velocidad</label><b id="tSpeed"></b><em>km/h</em></div>
       <div><label>Tiempo</label><b id="tTime"></b></div>
     </div>
-    <div id="controls">
-      <button id="btnPause" class="primary">⏸ Pausar</button>
-      <button id="btn1x">1x</button><button id="btn2x">2x</button><button id="btn5x">5x</button><button id="btn10x">10x</button>
-      <button id="btnCam" aria-label="Cambiar cámara">📷 casco</button>
-      <button id="btnAsk" aria-pressed="false"><span class="long">Parar en </span><span class="short">✋ </span>cruces</button>
-      <button id="btnSound" aria-pressed="false" aria-label="Sonido">🔇</button>
+    <div id="controls" role="group" aria-label="Controles de la bajada">
+      <button id="btnPause" class="primary"><svg class="ico" aria-hidden="true"><use href="#i-pausa"/></svg>Pausar</button>
+      <button id="btn1x" class="mult" aria-label="Velocidad 1x">1x</button><button id="btn2x" class="mult" aria-label="Velocidad 2x">2x</button><button id="btn5x" class="mult" aria-label="Velocidad 5x">5x</button><button id="btn10x" class="mult" aria-label="Velocidad 10x">10x</button>
+      <button id="btnCam" aria-label="Cambiar cámara"><svg class="ico" aria-hidden="true"><use href="#i-camara"/></svg><span>Casco</span></button>
+      <button id="btnAsk" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-cruce"/></svg><span class="long">Parar en cruces</span><span class="short">Cruces</span></button>
+      <button id="btnSound" aria-pressed="false" aria-label="Sonido"><svg class="ico" aria-hidden="true"><use href="#i-mudo"/></svg></button>
       <button id="btnQ" aria-label="Calidad de imagen">HD</button>
-      <button id="btnExit">✕ Salir</button>
+      <button id="btnExit">Salir</button>
     </div>
   </div>
 </div>
@@ -263,22 +305,22 @@
     <ol id="planList"></ol>
     <div class="actions">
       <button class="primary" id="btnPlanCalc">Calcular</button>
-      <button id="btnPlanGo" class="hidden">▶ Hacer el recorrido</button>
+      <button id="btnPlanGo" class="hidden"><svg class="ico" aria-hidden="true"><use href="#i-seguir"/></svg>Hacer el recorrido</button>
       <button id="btnPlanMap" class="hidden">Ver en el mapa</button>
       <button id="btnPlanClose">Cerrar</button>
     </div>
   </div>
 </div>
-<div id="planBar" class="panel hidden"><small id="planSummary"></small><div><button class="primary" id="btnBarGo">▶ Hacer recorrido</button><button id="btnBarEdit">Cambiar</button><button id="btnBarClear">Quitar</button></div></div>
+<div id="planBar" class="panel hidden"><small id="planSummary"></small><div><button class="primary" id="btnBarGo"><svg class="ico" aria-hidden="true"><use href="#i-seguir"/></svg>Hacer recorrido</button><button id="btnBarEdit">Cambiar</button><button id="btnBarClear">Quitar</button></div></div>
 
 <!-- Menú principal -->
-<div id="menu" class="overlay hidden">
+<div id="menu" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
   <div class="panel modal">
-    <h2>Sierra <span style="color:var(--accent)">Nevada</span> 3D</h2>
+    <h2 id="menuTitle">Sierra Nevada 3D</h2>
     <p>Explora la montaña, elige una pista y bájala en primera persona.</p>
-    <div class="actions"><button class="primary" id="btnStart">Explorar la estación</button><button id="btnMenuData">Cargar relieve y pistas reales</button><button id="btnInstall" class="hidden">📲 Instalar app</button></div>
+    <div class="actions"><button class="primary" id="btnStart">Explorar la estación</button><button id="btnMenuData">Cargar relieve y pistas reales</button><button id="btnInstall" class="hidden"><svg class="ico" aria-hidden="true"><use href="#i-instalar"/></svg>Instalar app</button></div>
     <p id="installHint" class="hidden">Para instalarla en iPhone o iPad: botón Compartir → «Añadir a pantalla de inicio».</p>
-    <p id="menuMode" style="margin:14px 0 0;font-size:12px"></p>
+    <p id="menuMode"></p>
   </div>
 </div>
 
@@ -306,7 +348,7 @@
     <div class="metrics" id="sumMetrics"></div>
     <ol id="sumRoute"></ol>
     <div class="actions">
-      <button class="primary" id="btnRepeat">↻ Repetir bajada</button>
+      <button class="primary" id="btnRepeat"><svg class="ico" aria-hidden="true"><use href="#i-repetir"/></svg>Repetir bajada</button>
       <button id="btnChange">Cambiar de pista</button>
       <button id="btnMenu">Menú principal</button>
     </div>
@@ -314,12 +356,18 @@
 </div>
 
 <script>
-  // Aviso si no se puede cargar Three.js (sin conexión o CDN bloqueado).
-  setTimeout(() => { if (!window.__snReady) document.getElementById('loadMsg').textContent =
-    'No se ha podido cargar. Comprueba la conexión (Three.js se descarga de jsDelivr) y que el navegador admite WebGL.'; }, 12000);
+  // Si no se puede cargar (sin conexión, CDN bloqueado o sin WebGL), se dice y se ofrece reintentar.
+  function avisoCarga(texto){
+    document.getElementById('loadMsg').textContent=texto;
+    ['loading','btnReload'].forEach(i=>document.getElementById(i).classList.remove('hidden'));
+    document.getElementById('btnReload').focus();
+  }
+  function falloCarga(){ if(!window.__snReady) avisoCarga('No se ha podido cargar la montaña. Comprueba la conexión y que el navegador admite gráficos 3D (WebGL).'); }
+  setTimeout(falloCarga, 12000);
+  addEventListener('error', falloCarga); addEventListener('unhandledrejection', falloCarga);
 </script>
 
-<script type="module">
+<script type="module" onerror="falloCarga()">
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -673,6 +721,7 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.setSize(innerWidth,innerHeight);
 renderer.domElement.className='gl';
 document.body.prepend(renderer.domElement);
+renderer.domElement.addEventListener('webglcontextlost',()=>avisoCarga('El dispositivo ha cerrado los gráficos 3D. Pulsa «Reintentar» para volver a abrir la montaña.'));
 
 const scene = new THREE.Scene();
 const SKY = 0xbcd8f0;
@@ -1050,7 +1099,7 @@ function buildGuides(p){
 /* Rótulos de lugares y remontes cercanos al trayecto (pista o remonte). */
 function buildRefs(near){
   guide.refs=[]; $('rideLabels').innerHTML='';
-  const add=(text,cls,x,z,lift,range)=>{ const el=document.createElement('div'); el.className='lbl '+cls; el.textContent=text; el.style.display='none';
+  const add=(text,cls,x,z,lift,range)=>{ const el=document.createElement('div'); el.className='lbl '+cls; el.innerHTML=conIcono(text); el.style.display='none';
     $('rideLabels').appendChild(el); const v=toV(x,groundAlt(x,z),z); v.y+=lift; guide.refs.push({el,v,x,z,text,range,cls}); };
   POIS.forEach(q=>add(`▲ ${q.name}`,'poi',q.x,q.z,.5,2500));
   world.lifts.forEach(l=>{ const mid=l.pts[l.pts.length>>1], [x0,z0]=l.pts[0], [x1,z1]=l.pts[l.pts.length-1];
@@ -1072,12 +1121,12 @@ function updateOrient(p){
 function updateRideLabels(){
   const show=state.mode==='ride' && state.labels;
   $('rideLabels').classList.toggle('hidden',!show); if(!show) return;
-  const c=riderPos(), used=[], max=innerWidth<=760?4:7;
+  const c=riderPos(), used=[], max=innerWidth<=760?4:7, rem=parseFloat(getComputedStyle(document.documentElement).fontSize)/16;
   guide.refs.map(r=>({r,d:dist2(r,c.x,c.z)})).sort((a,b)=>a.d-b.d).forEach(({r,d})=>{
     let on=used.length<max && d<r.range && d>25;
     if(on){ proj.copy(r.v).project(camera); on=proj.z<1&&Math.abs(proj.x)<.95&&Math.abs(proj.y)<.9; }
     if(on){ const x=(proj.x+1)/2*innerWidth, y=(1-proj.y)/2*innerHeight;
-      on=!used.some(u=>Math.abs(u[0]-x)<130&&Math.abs(u[1]-y)<24);
+      on=!used.some(u=>Math.abs(u[0]-x)<150*rem&&Math.abs(u[1]-y)<30*rem);
       if(on){ used.push([x,y]); r.el.style.left=x+'px'; r.el.style.top=y+'px'; } }
     r.el.style.display=on?'':'none';
   });
@@ -1222,7 +1271,7 @@ function toggleSound(){
       src.buffer=buf; src.loop=true; f.type=type; f.frequency.value=freq; g.gain.value=0; src.connect(f).connect(g).connect(ctx.destination); src.start(0,Math.random()); return {f,g}; };
     audio={ctx, wind:voice('lowpass',400), snow:voice('bandpass',2600)}; ctx.resume();
   }
-  $('btnSound').textContent=audio?'🔊':'🔇'; $('btnSound').classList.toggle('on',!!audio); $('btnSound').setAttribute('aria-pressed',!!audio);
+  $('btnSound').innerHTML=ico(audio?'sonido':'mudo'); $('btnSound').classList.toggle('on',!!audio); $('btnSound').setAttribute('aria-pressed',!!audio);
 }
 function updateSound(){
   if(!audio) return;
@@ -1259,7 +1308,7 @@ function overview2d(){ fly2d((X0+X1)/2*SC, (Z0+Z1)/2*SC, innerWidth>760?1:1.25);
 function frame2d(p){
   const xs=p.xz.map(q=>q[0]*SC), zs=p.xz.map(q=>q[1]*SC);
   const x0=Math.min(...xs), x1=Math.max(...xs), z0=Math.min(...zs), z1=Math.max(...zs);
-  const wide=innerWidth>760, freeW=wide?(innerWidth-340)/innerWidth:.8, freeH=wide?.55:.34;
+  const wide=innerWidth>760, freeW=wide?(innerWidth-$('side').offsetLeft-$('side').offsetWidth-18)/innerWidth:.8, freeH=wide?.55:.34;
   fly2d((x0+x1)/2, (z0+z1)/2, Math.min((camera2d.right-camera2d.left)*freeW/(x1-x0+1), (camera2d.top-camera2d.bottom)*freeH/(z1-z0+1)));
 }
 function setView(v){
@@ -1288,16 +1337,21 @@ const byId = id => PISTES.find(p=>p.id===id);
 const norm = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const visible = p => state.diffs.has(p.diff) && (!state.sector || p.sector===state.sector);
 const listed = p => visible(p) && (!state.query || norm(p.name).includes(norm(state.query)));
+const ico = n => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+/* Los textos de remontes empiezan por 🚡, que en pantalla se cambia por el icono propio. */
+const conIcono = t => esc(t).replace(/^🚡 /, ico('remonte')+' ');
 const esc = t => String(t).replace(/[&<>"']/g, c=>`&#${c.charCodeAt(0)};`);
 
 /* ---------- Etiquetas ---------- */
 const labels=[];
 function addLabel(html, cls, pos, onClick, pista){
-  const el=document.createElement('button'); el.className='lbl '+cls; el.innerHTML=html; el.onclick=onClick;
+  const el=document.createElement('button'); el.className='lbl '+cls; el.innerHTML=html; el.onclick=onClick; el.tabIndex=-1;   // con teclado se llega por la lista y por «Ir a un lugar»
+ 
   $('labels').appendChild(el); labels.push({el,pos,pista});
 }
 function buildLabels(){
   labels.length=0; $('labels').innerHTML='';
+  labelOrder=null;
   PISTES.forEach(p => {
     const c=sample(p, p.length*(p.id==='aguila'?.3:.45));
     const v=toV(c.x,groundAlt(c.x,c.z),c.z); v.y+=.3;
@@ -1309,15 +1363,28 @@ function buildLabels(){
   });
 }
 const proj=new THREE.Vector3();
+/* Las etiquetas no se tapan: tienen prioridad la pista elegida, los lugares y las pistas más largas. */
+let labelOrder=null, labelSel=null;
+addEventListener('resize',()=>labels.forEach(l=>l.w=0));
 function updateLabels(){
   const show = state.labels && (state.mode==='explore'||state.mode==='menu');
   $('labels').classList.toggle('hidden', !show);
   if(!show) return;
-  for(const l of labels){
+  if(!labelOrder || labelSel!==state.selected){
+    labelSel=state.selected; const rank=l=>!l.pista?1e6:l.pista.id===state.selected?2e6:l.pista.length;
+    labelOrder=[...labels].sort((a,b)=>rank(b)-rank(a));
+  }
+  const used=[];
+  for(const l of labelOrder){
     proj.copy(l.pos).project(activeCamera());
-    const on = proj.z<1 && Math.abs(proj.x)<1.1 && Math.abs(proj.y)<1.1 && (!l.pista || (visible(l.pista) && (l.pista.featured!==false || state.selected===l.pista.id)));
+    let on = proj.z<1 && Math.abs(proj.x)<1.1 && Math.abs(proj.y)<1.1 && (!l.pista || (visible(l.pista) && (l.pista.featured!==false || state.selected===l.pista.id)));
+    if(on){
+      const x=(proj.x+1)/2*innerWidth, y=(1-proj.y)/2*innerHeight;
+      if(!l.w){ l.el.style.display=''; l.w=l.el.offsetWidth; l.h=l.el.offsetHeight; }
+      on=!used.some(u=>Math.abs(u.x-x)<(u.w+l.w)/2+6 && y-l.h<u.y+6 && u.y-u.h<y+6);
+      if(on){ used.push({x,y,w:l.w,h:l.h}); l.el.style.left=x+'px'; l.el.style.top=y+'px'; }
+    }
     l.el.style.display = on?'':'none';
-    if(on){ l.el.style.left=((proj.x+1)/2*innerWidth)+'px'; l.el.style.top=((1-proj.y)/2*innerHeight)+'px'; }
   }
 }
 
@@ -1351,7 +1418,7 @@ function applyFilters(){
   $('list').innerHTML = shown.length?'':'<p class="note">Ninguna pista cumple el filtro.</p>';
   shown.forEach(p=>{
     const b=document.createElement('button'); b.className='item'+(state.selected===p.id?' sel':''); b.dataset.id=p.id;
-    b.innerHTML=`<span class="dot ${p.diff}"></span><div>${esc(p.name)}<small>${esc(p.sector)} · ${fmt(p.length)} m · −${fmt(p.drop)} m</small></div>`;
+    b.innerHTML=`<span class="dot ${p.diff}"></span><div>${esc(p.name)}<small>${esc(p.sector)} · ${fmt(p.length)}&nbsp;m · −${fmt(p.drop)}&nbsp;m</small></div>`;
     b.onclick=()=>selectPiste(p.id); $('list').appendChild(b);
   });
   paintPistes();
@@ -1386,7 +1453,7 @@ function selectPiste(id){
     : 'Pista de ejemplo: todos los datos y el trazado son ilustrativos.');
   $('card').classList.remove('hidden');
   if(innerWidth<=760) setSideCollapsed(true);
-  applyFilters(); frameTrack(p);
+  applyFilters(); frameTrack(p); $('btnRide').focus({preventScroll:true});
 }
 function deselect(){ state.selected=null; $('card').classList.add('hidden'); applyFilters(); }
 
@@ -1401,7 +1468,7 @@ function applyViewOffset(){
   let dx=0, dy=0;
   if(state.mode==='explore'){
     const cardH = state.selected ? $('card').offsetHeight : 0;
-    if(W>760){ dx=-161; dy=cardH/2; }
+    if(W>760){ dx=-($('side').offsetLeft+$('side').offsetWidth)/2; dy=cardH/2; }
     else { dy=(cardH-$('side').offsetHeight)/2; }
   }
   if(dx||dy) cam.setViewOffset(W,H,dx,dy,W,H); else cam.clearViewOffset();
@@ -1517,7 +1584,7 @@ function enterTrack(p,s,snap){
 }
 function setPaused(v){
   state.ride.paused=v;
-  $('btnPause').textContent=v?'▶ Reanudar':'⏸ Pausar';
+  $('btnPause').innerHTML=v?ico('seguir')+'Seguir':ico('pausa')+'Pausar';
   $('hudState').textContent=v?'En pausa':state.ride.lift?'Subiendo…':'Bajando…';
 }
 const SPEEDS=[1,2,5,10];
@@ -1688,7 +1755,7 @@ function optionsFrom(x,z,alt,{skipTrack,skipLift,allow,limit=6,radii=[150,450]}=
 }
 function optionButton(o,extra,onClick){
   const b=document.createElement('button'); b.className='opt';
-  const icon=o.type==='lift'?'🚡':`<span class="dot ${o.track.diff}"></span>`;
+  const icon=o.type==='lift'?ico('remonte'):`<span class="dot ${o.track.diff}"></span>`;
   b.innerHTML=`${icon}<div>${esc(o.name)}<small>${esc(extra)}</small></div>`;
   b.onclick=onClick; return b;
 }
@@ -1714,7 +1781,7 @@ function updateChoice(p){
     ? (planned.at==='mid' ? (r.pending===planned.opt?`Ruta: cambia a ${r.pending.name}`:'Te sales de la ruta') : (r.pending?'Te sales de la ruta':`Ruta hasta ${r.plan.name}: sigue recto`))
     : r.pending?`Cambiarás a ${r.pending.name}`:'Cruce a la vista: elige (← ↑ →)';
   [...$('choiceOpts').children].forEach(b=>{ if(b.j) b.querySelector('small').textContent=`${b.j.side>0?'→':'←'} a ${fmt(Math.max(0,b.j.s-r.s))} m · ${b.j.type==='lift'?b.j.detail.split(' · ')[0]:DIFF[b.j.track.diff].label.toLowerCase()}`; });
-  $('choice').style.bottom=($('bottomHud').offsetHeight+20)+'px';
+  $('choice').style.bottom=(innerHeight-$('bottomHud').getBoundingClientRect().top+8)+'px';
   if(r.ask && !r.pending && ahead.some(j=>!r.asked.has(j))){ ahead.forEach(j=>r.asked.add(j)); setPaused(true); }
 }
 function choose(j){
@@ -1852,7 +1919,7 @@ function calcPlan(){
       return;
     }
     $('planStatus').textContent=planInfo();
-    $('planList').innerHTML=plan.steps.map(st=>`<li>${st.kind==='track'?`<span class="dot ${st.track.diff}"></span>`:''}${esc(stepText(st))}</li>`).join('');
+    $('planList').innerHTML=plan.steps.map(st=>`<li>${st.kind==='track'?`<span class="dot ${st.track.diff}"></span>`:''}${conIcono(stepText(st))}</li>`).join('');
     ['btnPlanGo','btnPlanMap'].forEach(i=>$(i).classList.remove('hidden'));
   },30);
 }
@@ -1894,7 +1961,7 @@ function enterLift(o){
   $('hudName').textContent=o.name; $('hudDot').className='dot';
   $('bar').innerHTML='<i style="flex:1"><b></b></i>';
   fitMini({xz:l.pts});
-  $('choiceOpts').innerHTML=''; const skip=document.createElement('button'); skip.className='opt'; skip.textContent='⏭ Llegar ya';
+  $('choiceOpts').innerHTML=''; const skip=document.createElement('button'); skip.className='opt'; skip.innerHTML=ico('saltar')+'Llegar ya';
   skip.onclick=()=>{ const left=l.len-r.lift.d; r.t+=left/r.v; r.lift.d=l.len; finishRide(); };
   $('choiceOpts').appendChild(skip); $('choiceTitle').textContent='En el remonte'; $('choice').classList.remove('hidden');
   updateLiftCamera(1,true); updateLiftHud();
@@ -1907,7 +1974,7 @@ function stepLift(dt){
   const sim=Math.min(dt*r.mult,(L.l.len-L.d)/r.v); L.d+=sim*r.v; r.t+=sim; r.wall+=dt;
   updateLiftHud();
   if(L.d>=L.l.len-.01) finishRide();
-  else $('choice').style.bottom=($('bottomHud').offsetHeight+20)+'px';
+  else $('choice').style.bottom=(innerHeight-$('bottomHud').getBoundingClientRect().top+8)+'px';
 }
 function updateLiftHud(){
   const r=state.ride, L=r.lift, c=liftPoint(L.d), b=liftPoint(Math.min(L.d+40,L.l.len));
@@ -1979,7 +2046,7 @@ function endRoute(arrived){
   const sum=(a,k)=>a.reduce((t,l)=>t+l[k],0), single=r.legs.length===1&&runs.length===1;
   const p=byId(state.selected), last=riderPos();
   const alt=r.lift?groundAlt(last.x,last.z):last.alt;
-  $('btnRepeat').textContent=single&&!r.lastPlan?'↻ Repetir bajada':'↻ Empezar de nuevo';
+  $('btnRepeat').innerHTML=ico('repetir')+(single&&!r.lastPlan?'Repetir bajada':'Empezar de nuevo');
   $('sumTitle').textContent=arrived===true&&r.plan?`¡Has llegado a ${r.plan.name}!`:single?'¡Bajada completada!':'¡Recorrido completado!';
   $('sumName').textContent=single?`${p.name} · ${DIFF[p.diff].label.toLowerCase()} · ${p.sector}`
     :`${runs.length} ${runs.length===1?'pista':'pistas'} · ${ups.length} ${ups.length===1?'remonte':'remontes'}`;
@@ -1988,7 +2055,7 @@ function endRoute(arrived){
     metric('Altitud final',fmt(alt)+' m') + metric(single?'Tiempo de bajada':'Tiempo total',fmtTime(r.t)) +
     metric('Velocidad máx.',Math.round(r.vmax*3.6)+' km/h') + metric('Tiempo en pantalla',fmtTime(r.wall)) +
     (ups.length?metric('Subido en remontes',fmt(sum(ups,'rise'))+' m'):'');
-  $('sumRoute').innerHTML=single?'':r.legs.map(l=>`<li>${l.type==='remonte'?'🚡 ':''}${esc(l.name)} · ${fmt(l.dist)} m · ${fmtTime(l.time)}</li>`).join('');
+  $('sumRoute').innerHTML=single?'':r.legs.map(l=>`<li>${l.type==='remonte'?ico('remonte')+' ':''}${esc(l.name)} · ${fmt(l.dist)} m · ${fmtTime(l.time)}</li>`).join('');
   $('summary').classList.remove('hidden'); ['hud','routeDlg','choice'].forEach(i=>$(i).classList.add('hidden'));
   $('btnRepeat').focus();
 }
@@ -2058,6 +2125,7 @@ function showWorld(lifts, buildings=[], spots=[]){
   $('attrib').innerHTML = real
     ? 'Pistas © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">colaboradores de OpenStreetMap</a> (ODbL) · Relieve: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a>' : '';
   $('menuMode').textContent = real ? `Mapa real cargado: ${PISTES.length} pistas.` : 'Ahora: modelo esquemático de ejemplo.';
+  $('btnMenuData').textContent = real ? 'Datos del mapa' : 'Cargar relieve y pistas reales';
   $('btnExport').disabled=!real;
   applyFilters(); overview();
 }
@@ -2242,7 +2310,7 @@ function loadReal(pack){
   const groups=new Map();
   pack.osm.pistes.forEach((p,i)=>{
     const pts=p.pts.filter(inside).map(q=>toXZ(...q)); if(pts.length<2) return;
-    const diff=DIFF_FIX[norm(p.name||'')]||p.diff;
+    const d0=DIFF_FIX[norm(p.name||'')]||p.diff, diff=Object.hasOwn(DIFF,d0)?d0:'sin';
     const key=p.name ? `${norm(p.name)}|${diff}` : `anon${i}`;
     if(!groups.has(key)) groups.set(key,{name:p.name,diff,segs:[]});
     groups.get(key).segs.push(pts);
@@ -2289,7 +2357,13 @@ function loadReal(pack){
   const top=new Set(tracks.filter(t=>t.named).sort((a,b)=>b.length-a.length).slice(0,12));
   tracks.forEach(t=>t.featured=top.has(t));
   PISTES.push(...tracks); POIS.push(...pois);
-  VE=1.3; state.mapMode='real'; realPackage=pack; showWorld(lifts,buildings,spots);
+  const before=realPackage;
+  VE=1.3; state.mapMode='real'; realPackage=pack;
+  try{ showWorld(lifts,buildings,spots); }
+  catch(e){   // datos que no se pueden dibujar: se vuelve al mapa que había
+    console.warn(e); if(before && before!==pack) loadReal(before); else loadSchema();
+    throw new Error('contiene datos que no se pueden mostrar');
+  }
 }
 
 /* ---------- Caché en el navegador (opcional) ---------- */
@@ -2350,7 +2424,9 @@ $('fileInput').onchange=async e=>{
     const json=JSON.parse(await file.text());
     if(json.version===1){ loadReal(json); await cache('set',json); status(`Paquete importado: ${PISTES.length} pistas.`); }
     else await acquire(async()=>normalizeOSM(json));
-  }catch(err){ status(`No se pudo importar: ${err.message}.`); }
+  }catch(err){ console.warn(err);
+    const why = err instanceof SyntaxError || err instanceof TypeError || err.name==='InvalidCharacterError' ? 'el archivo no tiene el formato esperado' : err.message;
+    status(`No se pudo importar: ${why}.\nSe mantiene el mapa actual.`); }
 };
 $('btnExport').onclick=()=>{
   const a=document.createElement('a');
@@ -2366,17 +2442,18 @@ $('turboLink').href='https://overpass-turbo.eu/?Q='+encodeURIComponent(QUERY);
    ===================================================================== */
 $('btnStart').onclick=()=>{ state.mode='explore'; $('menu').classList.add('hidden'); $('side').classList.remove('hidden'); setSideCollapsed(false); };
 $('btnRide').onclick=startRide;
-$('cardClose').onclick=()=>{ deselect(); overview(); };
+$('cardClose').onclick=()=>{ const id=state.selected; deselect(); overview(); ($('list').querySelector(`[data-id="${id}"]`)||$('btnView')).focus(); };
 $('btnOverview').onclick=()=>{ clearPlan(); deselect(); overview(); };
+$('btnAjustes').onclick=()=>{ const v=$('side').classList.toggle('ajustes'); $('btnAjustes').setAttribute('aria-pressed',v); $('btnAjustes').classList.toggle('on',v); $('sideBody').scrollTop=0; };
 $('btnLabels').onclick=e=>{ state.labels=!state.labels; e.currentTarget.setAttribute('aria-pressed',state.labels); };
 $('toggleSide').onclick=()=>setSideCollapsed(!$('side').classList.contains('collapsed'));
 $('btnPause').onclick=()=>setPaused(!state.ride.paused);
 SPEEDS.forEach(k=>$(`btn${k}x`).onclick=()=>setMult(k));
-$('btnCam').onclick=()=>{ state.ride.cam=state.ride.cam==='casco'?'dron':'casco'; $('btnCam').textContent='📷 '+state.ride.cam; };
+$('btnCam').onclick=()=>{ state.ride.cam=state.ride.cam==='casco'?'dron':'casco'; $('btnCam').querySelector('span').textContent=state.ride.cam==='casco'?'Casco':'Dron'; };
 // Con varios tramos, salir muestra antes el resumen del recorrido.
 $('btnExit').onclick=()=>{ if(state.ride.legs.length) endRoute(); else selectPiste(leaveRide()); };
 $('btnFinish').onclick=()=>endRoute();
-$('btnAsk').onclick=e=>{ const r=state.ride; r.ask=!r.ask; e.currentTarget.classList.toggle('on',r.ask); e.currentTarget.setAttribute('aria-pressed',r.ask); e.currentTarget.blur(); };
+$('btnAsk').onclick=e=>{ const r=state.ride; r.ask=!r.ask; e.currentTarget.classList.toggle('on',r.ask); e.currentTarget.setAttribute('aria-pressed',r.ask); };
 $('btnRepeat').onclick=()=>{ const r=state.ride; clearRideProps(); if(r.lastPlan) startPlan(r.lastPlan); else { state.selected=r.start; startRide(); } };
 $('btnPlan').onclick=openPlanner; $('btnPlanCalc').onclick=calcPlan;
 $('btnPlanClose').onclick=()=>$('planDlg').classList.add('hidden');
@@ -2400,12 +2477,83 @@ addEventListener('keydown',e=>{
   if(e.code==='Space'){ e.preventDefault(); if(!e.repeat) setPaused(!state.ride.paused); document.activeElement?.blur(); }
   else if(['1','2','5'].includes(e.key)) setMult(+e.key); else if(e.key==='0') setMult(10);
   else if(e.key==='Escape') $('btnExit').click();
+  // Abajo entra en los controles; dentro, las flechas se mueven entre ellos y arriba vuelve a la pista.
+  else if($('bottomHud').contains(document.activeElement) && /^Arrow/.test(e.key)){ e.preventDefault();
+    const from=document.activeElement; moveFocus(e.key,$('controls')); if(e.key==='ArrowUp'&&document.activeElement===from) from.blur(); }
+  else if(e.key==='ArrowDown'){ e.preventDefault(); ($('choice').classList.contains('hidden')||!state.ride.lift ? $('btnPause') : $('choiceOpts').firstChild).focus(); }
   else if(e.key==='ArrowUp'){ e.preventDefault(); if(shownChoice) choose(null); }
   else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ e.preventDefault();
     const side=e.key==='ArrowRight'?1:-1, b=shownChoice&&[...$('choiceOpts').children].find(b=>b.j?.side===side&&b.j!==state.ride.pending); if(b) choose(b.j); }
 });
 addEventListener('keydown',e=>{ if(state.mode==='choose' && e.key==='Escape') endRoute(); });
 addEventListener('keyup',e=>{ if(state.mode==='ride'&&e.code==='Space') e.preventDefault(); });
+
+/* ---------- Teclado, mando y diálogos ---------- */
+const DIALOGS=['dataDlg','planDlg','routeDlg','summary','menu'];   // de más arriba a más abajo
+const topDialog = () => DIALOGS.map($).find(d=>!d.classList.contains('hidden'));
+const seen = e => e.isConnected && !e.disabled && e.getClientRects().length>0;
+let dialogNow=null; const back=new Map();
+/* Al abrir un diálogo recibe el foco y lo de detrás deja de ser accesible; al cerrarlo, el foco vuelve a su sitio. */
+function syncDialogs(){
+  const d=topDialog()||null; if(d===dialogNow) return;
+  const prev=dialogNow; dialogNow=d;
+  if(d && !(prev && back.has(d))) back.set(d,document.activeElement);
+  [...document.body.children].forEach(e=>{ if(!['SCRIPT','STYLE','svg'].includes(e.tagName)) e.inert = !!d && e!==d; });
+  if(d && !d.contains(document.activeElement)){
+    const from=prev&&back.get(prev);
+    const to = from&&d.contains(from)&&seen(from) ? from : [...d.querySelectorAll('.opts button, button.primary, button')].find(seen);
+    to?.focus();
+  }
+  else if(!d && state.mode==='explore'){
+    const from=prev&&back.get(prev);
+    (from&&from!==document.body&&seen(from)?from : seen($('btnRide'))?$('btnRide') : seen($('btnBarGo'))?$('btnBarGo') : seen($('btnPlan'))?$('btnPlan') : $('btnView')).focus();
+  }
+  if(prev && prev.classList.contains('hidden')) back.delete(prev);
+}
+new MutationObserver(syncDialogs).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class']});
+/* Cierra con Escape el diálogo de arriba. El menú no se cierra: es la entrada. */
+addEventListener('keydown',e=>{
+  if(e.key!=='Escape' || openSelect) return;
+  const d=topDialog(), b=d&&{dataDlg:'btnDataClose',planDlg:'btnPlanClose',summary:'btnChange'}[d.id];
+  if(b){ e.stopImmediatePropagation(); $(b).click(); }
+  else if(!d && state.mode==='explore' && state.selected){ e.stopImmediatePropagation(); $('cardClose').click(); }
+},true);
+/* Una lista abierta usa las flechas ella misma. */
+let openSelect=null;
+addEventListener('mousedown',e=>{ if(e.target.tagName==='SELECT') openSelect=openSelect===e.target?null:e.target; },true);
+['change','focusout'].forEach(t=>addEventListener(t,()=>openSelect=null,true));
+/* Mueve el foco al control más cercano en la dirección de la flecha. */
+function moveFocus(dir,scope){
+  const list=[...scope.querySelectorAll('button,select,input:not([type=file]),a[href]')].filter(e=>seen(e)&&e.tabIndex>=0&&!e.closest('[inert]'));
+  const cur=document.activeElement; if(!list.includes(cur)){ list[0]?.focus(); return; }
+  const a=cur.getBoundingClientRect(), box=cur.closest('#sideBody,.modal,#card,#controls'); let best=null, bd=1/0;
+  for(const e of list){ if(e===cur) continue;
+    const b=e.getBoundingClientRect();
+    const gap = dir==='ArrowDown'?b.top-a.bottom : dir==='ArrowUp'?a.top-b.bottom : dir==='ArrowRight'?b.left-a.right : a.left-b.right;
+    if(gap<-4) continue;
+    const across = dir==='ArrowDown'||dir==='ArrowUp' ? Math.max(0,b.left-a.right,a.left-b.right) : Math.max(0,b.top-a.bottom,a.top-b.bottom);
+    const same = !!box && e.closest('#sideBody,.modal,#card,#controls')===box;
+    if(!same && (dir==='ArrowLeft'||dir==='ArrowRight') && e.closest('#sideBody')){   // de vuelta al panel: sólo lo que se ve
+      const v=$('sideBody').getBoundingClientRect(); if(b.bottom>v.bottom||b.top<v.top) continue; }
+    const d=Math.max(gap,0)+across*3+(same?0:200); if(d<bd){ bd=d; best=e; }
+  }
+  if(best){ best.focus(); best.scrollIntoView({block:'nearest',inline:'nearest'}); }
+}
+addEventListener('keydown',e=>{
+  if(e.defaultPrevented||e.ctrlKey||e.metaKey) return;
+  const t=e.target, sel=t.tagName==='SELECT';
+  if(sel && (e.key==='Enter'||e.key===' ')){
+    if(openSelect===t){ openSelect=null; return; }
+    openSelect=t; if(e.key==='Enter'){ e.preventDefault(); try{ t.showPicker(); }catch{ openSelect=null; } } return;
+  }
+  if(openSelect===t){ if(e.key==='Escape') openSelect=null; return; }
+  if(sel && e.altKey) { openSelect=t; return; }
+  if(!/^Arrow/.test(e.key)||e.altKey||e.shiftKey) return;
+  if(t.tagName==='INPUT' && (e.key==='ArrowLeft'||e.key==='ArrowRight')) return;
+  if(state.mode==='ride' && !topDialog()) return;
+  e.preventDefault(); moveFocus(e.key,topDialog()||document.body);
+});
+
 
 /* Clic sobre una pista en 3D (distinguiendo clic de arrastre). */
 const ray=new THREE.Raycaster(); let down=null;
@@ -2417,8 +2565,8 @@ renderer.domElement.addEventListener('pointerup',e=>{
   if(hit) selectPiste(hit.object.userData.id);
 });
 $('qualitySel').onchange=e=>setQuality(e.target.value,true);
-$('btnQ').onclick=e=>{ setQuality(state.quality==='alta'?'ligera':'alta',true); e.currentTarget.blur(); };
-$('btnSound').onclick=e=>{ toggleSound(); e.currentTarget.blur(); };
+$('btnQ').onclick=()=>setQuality(state.quality==='alta'?'ligera':'alta',true);
+$('btnSound').onclick=toggleSound;
 addEventListener('resize',()=>{
   camera.aspect=innerWidth/innerHeight;
   if(riding()) camera.fov=camera.aspect<1?80:68;
@@ -2462,7 +2610,7 @@ buildPanel(); setQuality(defaultQuality()); loadSchema();
 await restoreData();
 overview(.01); camera.position.copy(state.tween.p1); controls.target.copy(state.tween.q1); state.tween=null;
 $('loading').classList.add('hidden'); $('menu').classList.remove('hidden');
-window.__snReady=true;
+window.__snReady=true; $('btnReload').classList.add('hidden');
 /* Ganchos para pruebas desde la consola. */
 window.__sn={state,planRoute,startPlan,junctionsOf,findJunctions,optionsFrom,liftRoutes,takeOption,guide:()=>guide,world:()=>world,PISTES,POIS,sample,groundAlt,stepRide,loadReal,setView,setLight,camera2d,treeCount:()=>trees?.count};
 renderer.setAnimationLoop(frame);

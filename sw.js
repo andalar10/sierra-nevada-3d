@@ -1,7 +1,7 @@
 // Service worker: permite instalar la app y abrirla sin cobertura.
 // La página se pide primero a la red (así llegan las versiones nuevas) y, si no responde, sale de la caché.
 // Si cambias los iconos, el manifest o la versión de Three.js, sube el número de VERSION.
-const VERSION = 'sn3d-v1';
+const VERSION = 'sn3d-v2';
 const CDN = 'https://cdn.jsdelivr.net/npm/three@0.160.0/';
 const ASSETS = [
   './', 'manifest.webmanifest',
