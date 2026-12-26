@@ -4,6 +4,6 @@ Visor 3D de pistas con bajada en primera persona. La app está en `index.html` (
 
 - Web: https://sierra-nevada-3d-mu.vercel.app (Vercel; cada push a `main` despliega).
 - Local: `python3 -m http.server` y abrir http://localhost:8000
-- Historial en `CHANGELOG.md`; comprobaciones en `REGRESION.md`.
+- Historial en `CHANGELOG.md`; comprobaciones en `REGRESION.md`; revisiones de diseño y seguridad en `REVISIONES.md`.
 
 Datos reales: pistas © colaboradores de OpenStreetMap (ODbL); relieve Terrain Tiles. No usar para orientarse en la montaña.
