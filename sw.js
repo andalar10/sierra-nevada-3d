@@ -1,14 +1,13 @@
 // Service worker: permite instalar la app y abrirla sin cobertura.
 // La página se pide primero a la red (así llegan las versiones nuevas) y, si no responde, sale de la caché.
 // Si cambias los iconos, el manifest o la versión de Three.js, sube el número de VERSION.
-const VERSION = 'sn3d-v2';
-const CDN = 'https://cdn.jsdelivr.net/npm/three@0.160.0/';
+const VERSION = 'sn3d-v3';
 const ASSETS = [
   './', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-48.png',
-  CDN + 'build/three.module.js',
-  CDN + 'examples/jsm/controls/OrbitControls.js',
-  CDN + 'examples/jsm/utils/BufferGeometryUtils.js'
+  'vendor/three-0.160.0/three.module.min.js',
+  'vendor/three-0.160.0/OrbitControls.js',
+  'vendor/three-0.160.0/BufferGeometryUtils.js'
 ];
 const PAGE = new URL('./', self.location).href;
 

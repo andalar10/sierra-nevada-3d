@@ -24,16 +24,19 @@ Corregido el mismo día y vuelto a probar en esos cinco tamaños. Falta probarlo
 - [x] Si se importa un paquete con una dificultad desconocida, el mapa se queda sin pistas hasta recargar y el error sale en inglés.
 - Correcto: hay pantalla de carga, aviso de lista vacía y mensajes si falla la descarga. No hay desplazamiento horizontal.
 
-## 2026-12-26 · Seguridad · diagnóstico hecho, correcciones pendientes
+## 2026-12-26 · Seguridad · corregido
 La app no tiene cuentas, base de datos propia, claves ni cookies.
 
 ### Crítico o alto
 - Nada encontrado. Los nombres de un archivo importado se muestran como texto: se probó con código dentro y no se ejecuta.
 
 ### Medio
-- [ ] Three.js se carga desde jsDelivr sin comprobar su integridad. Conviene servirlo desde la propia app, que además evita depender de otro servidor.
-- [ ] Sin política de contenido (CSP) ni protección para que otra web incruste la app.
+- [x] Three.js se carga desde jsDelivr sin comprobar su integridad. Conviene servirlo desde la propia app, que además evita depender de otro servidor.
+- [x] Sin política de contenido (CSP) ni protección para que otra web incruste la app.
 
 ### Endurecimiento
-- [ ] Validar el archivo importado (tamaño, dificultades y coordenadas) antes de borrar el mapa actual. Hecho para dificultades y para archivos que no se pueden dibujar; falta el tamaño.
-- [ ] Los `.md` del repositorio también se publican en la web (`.vercelignore`).
+- [x] Validar el archivo importado (tamaño, dificultades y coordenadas) antes de borrar el mapa actual.
+- [x] Los `.md` del repositorio también se publican en la web (`.vercelignore`).
+
+### Riesgo que queda
+- La política de contenido admite el código escrito dentro de `index.html` (`unsafe-inline`), porque la app es un solo archivo. Limita con qué servidores se puede conectar, pero no impediría por sí sola ejecutar código inyectado; de eso protege que los nombres se muestren siempre como texto.

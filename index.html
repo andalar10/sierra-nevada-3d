@@ -198,8 +198,8 @@
 </style>
 <script type="importmap">
 { "imports": {
-  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  "three": "./vendor/three-0.160.0/three.module.min.js",
+  "three/addons/": "./vendor/three-0.160.0/"
 } }
 </script>
 </head>
@@ -356,7 +356,7 @@
 </div>
 
 <script>
-  // Si no se puede cargar (sin conexión, CDN bloqueado o sin WebGL), se dice y se ofrece reintentar.
+  // Si no se puede cargar (sin conexión o sin WebGL), se dice y se ofrece reintentar.
   function avisoCarga(texto){
     document.getElementById('loadMsg').textContent=texto;
     ['loading','btnReload'].forEach(i=>document.getElementById(i).classList.remove('hidden'));
@@ -369,8 +369,8 @@
 
 <script type="module" onerror="falloCarga()">
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { OrbitControls } from 'three/addons/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/BufferGeometryUtils.js';
 
 /* =====================================================================
    1. DATOS
@@ -2421,6 +2421,7 @@ $('btnImport').onclick=()=>$('fileInput').click();
 $('fileInput').onchange=async e=>{
   const file=e.target.files[0]; e.target.value=''; if(!file) return;
   try{
+    if(file.size>30e6) throw new Error('el archivo ocupa más de 30 MB');
     const json=JSON.parse(await file.text());
     if(json.version===1){ loadReal(json); await cache('set',json); status(`Paquete importado: ${PISTES.length} pistas.`); }
     else await acquire(async()=>normalizeOSM(json));

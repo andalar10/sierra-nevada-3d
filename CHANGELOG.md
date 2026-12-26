@@ -1,5 +1,11 @@
 # Historial de funcionalidades
 
+## Seguridad (2026-12-26)
+- La librería 3D va dentro de la app: ya no depende de otro servidor para abrirse.
+- El navegador solo permite conectar con las fuentes de datos del mapa, y otras webs no pueden incrustar la app.
+- Los documentos internos dejan de publicarse en la web.
+- Al importar, se rechazan los archivos de más de 30 MB.
+
 ## Diseño para móvil, tableta, ordenador y tele (2026-12-26)
 - Aspecto nuevo de mapa de pistas: colores lisos, iconos propios en lugar de emojis y una sola escala de letra, espacios y botones.
 - El panel empieza por planificar, buscar y la lista de pistas. La luz, la calidad, los árboles, las etiquetas, los lugares y los datos están en «Ajustes», en el botón junto a «Mapa 2D».

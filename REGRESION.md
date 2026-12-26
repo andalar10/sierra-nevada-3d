@@ -31,3 +31,4 @@ ico, conIcono, syncDialogs, moveFocus, avisoCarga, falloCarga
 - [ ] A 390×844, 844×390, 820×1180, 1440×900 y 1920×1080: sin desplazamiento horizontal y, en la bajada, sin paneles que se tapen (también con un cruce a la vista).
 - [ ] Solo con flechas, Intro y Escape: menú, ajustes, filtros, lista, ficha, bajada, controles, planificador y resumen. Cada diálogo recibe el foco y lo devuelve al cerrarse.
 - [ ] Sin conexión y sin caché aparece «Reintentar». Importar un archivo que no es válido mantiene el mapa.
+- [ ] Con las cabeceras de `vercel.json`, la consola no muestra bloqueos de contenido y «Datos del mapa» sigue descargando relieve y pistas.
